@@ -9,13 +9,13 @@
 - [x] **Paso 2. Corpus (15%):** 16 intenciones x 25 variantes = 400 filas en `data/corpus_upq.csv`, con respuesta oficial de upq.mx. Además, base de conocimiento con 53 fragmentos oficiales. **Revisar en equipo** que las variantes y respuestas estén bien.
 - [x] **Paso 3. Notebook, carga y limpieza:** `notebooks/entrenamiento.ipynb`
 - [x] **Paso 4. TF-IDF:** fragmentos de caracteres (2-5), ajustado solo con train
-- [x] **Paso 5. Dos algoritmos (35%):** SVM lineal y Regresión logística, mismo split y misma evaluación
-- [x] **Paso 6. Evaluación (20%):** métricas, matrices de confusión, validación cruzada, análisis de errores y justificación (secciones 6 y 7 del notebook) + evaluación del buscador (sección 9)
+- [x] **Paso 5. Algoritmos (35%):** 4 algoritmos (SVM lineal, Regresión logística, Naive Bayes, KNN) con `GridSearchCV`, mismo split y misma evaluación
+- [x] **Paso 6. Evaluación (20%):** métricas, matrices de confusión, validación cruzada, análisis de errores y justificación (secciones 6 y 7 del notebook) + evaluación del buscador KNN (sección 9)
 - [x] **Paso 7. Guardar:** `models/modelo.pkl`, `models/vectorizador.pkl` y `models/buscador.pkl`
-- [x] **Paso 8. Interfaz (20%):** página web propia (`app.py` con Flask + `static/`) con chat, umbral de confianza, búsqueda en documentos y fallback
+- [x] **Paso 8. Interfaz (20%):** `app.py` en **Gradio** (como pide el PDF) con chat, umbral de confianza, búsqueda en documentos y fallback. Extra: `app_web.py` con diseño propio
 - [ ] **Paso 9. Documentación:** README listo. **Falta:** poner nombres y usuarios de los integrantes
 - [ ] **Paso 10. Repositorio:** subir a GitHub/GitLab, verificar permisos de lectura, mencionar a los integrantes
-- [ ] **Paso 11. Defensa (10%):** preparar la explicación de por qué elegimos el algoritmo, cómo funciona TF-IDF y la similitud coseno (secciones 4, 5, 7 y 9 del notebook)
+- [ ] **Paso 11. Defensa (10%):** estudiar `docs/defensa.md` (guion, demo, conceptos y preguntas probables) y practicar la demo
 
 ## Ideas para mejorar (opcional)
 

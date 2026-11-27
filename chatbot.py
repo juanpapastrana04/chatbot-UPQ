@@ -5,7 +5,8 @@ Flujo de respuesta:
   1. Clasificador de intenciones (TF-IDF + modelo elegido en el notebook).
      Si la confianza >= umbral -> respuesta oficial de esa intencion.
   2. Si no, busqueda en la base de conocimiento (fragmentos de documentos
-     oficiales de upq.mx) por similitud coseno con TF-IDF.
+     oficiales de upq.mx) con un clasificador KNN (k vecinos, distancia coseno)
+     sobre vectores TF-IDF: cada fragmento es una clase.
      Si la similitud >= umbral de busqueda -> se muestra el fragmento.
   3. Si tampoco, mensaje de respaldo (fallback).
 
@@ -78,12 +79,20 @@ def predecir(texto: str, modelo, vectorizador):
 # Busqueda en la base de conocimiento
 # --------------------------------------------------------------------------
 def buscar(texto: str, buscador: dict, k: int = 3):
-    """Devuelve los k fragmentos mas parecidos como lista de dicts con 'similitud'."""
+    """Devuelve los k fragmentos mas parecidos como lista de dicts con 'similitud'.
+
+    buscador["knn"] es un KNeighborsClassifier (metric="cosine") entrenado con un
+    vector TF-IDF por fragmento y la etiqueta = posicion del fragmento. Sus k vecinos
+    mas cercanos son los fragmentos mas parecidos; similitud = 1 - distancia coseno.
+    """
     q = buscador["vectorizador"].transform([limpiar_texto(texto)])
-    # Los vectores TF-IDF estan normalizados (L2): el producto punto es la similitud coseno
-    sims = (buscador["matriz"] @ q.T).toarray().ravel()
-    orden = np.argsort(sims)[::-1][:k]
-    return [{**buscador["fragmentos"][i], "similitud": float(sims[i])} for i in orden]
+    distancias, filas = buscador["knn"].kneighbors(q, n_neighbors=k)
+    # filas -> filas de entrenamiento; etiquetas[fila] -> fragmento al que pertenece
+    etiquetas = buscador["etiquetas"]
+    return [
+        {**buscador["fragmentos"][etiquetas[f]], "similitud": float(1.0 - d)}
+        for d, f in zip(distancias[0], filas[0])
+    ]
 
 
 # --------------------------------------------------------------------------

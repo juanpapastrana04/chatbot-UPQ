@@ -353,7 +353,7 @@
       const nodo = el("div", { class: "msg msg--bot msg--error" },
         el("div", { class: "avatar", "aria-hidden": "true" }, "UPQ"),
         el("div", { class: "msg__body" },
-          el("div", { class: "msg__text" }, "No pude conectar con el servidor del asistente. ¿Sigue corriendo app.py?"),
+          el("div", { class: "msg__text" }, "No pude conectar con el servidor del asistente. ¿Sigue corriendo app_web.py?"),
           reintentar));
       dom.mensajes.append(nodo);
       irAbajo();

@@ -2,10 +2,10 @@
 
 Chatbot que responde dudas de alumnos y aspirantes de la **Universidad Politécnica de Querétaro**: carreras, admisión, costos, becas, transporte, trámites, titulación y más.
 
-Combina dos técnicas de *machine learning* con scikit-learn:
+Combina dos modelos de **aprendizaje supervisado** con scikit-learn:
 
-1. **Clasificador de intenciones** (TF-IDF + SVM lineal): reconoce el tema de la pregunta (16 intenciones) y da la respuesta oficial de ese tema.
-2. **Búsqueda en documentos oficiales** (TF-IDF + similitud coseno): si la pregunta es más específica, busca el fragmento más parecido en una base de conocimiento construida con 22 documentos de upq.mx.
+1. **Clasificador de intenciones** (TF-IDF + SVM lineal, elegido entre 4 algoritmos): reconoce el tema de la pregunta (16 intenciones) y da la respuesta oficial de ese tema.
+2. **Búsqueda en documentos oficiales** (TF-IDF + KNN con distancia coseno): si la pregunta es más específica, encuentra el fragmento más parecido en una base de conocimiento construida con 22 documentos de upq.mx.
 
 Si ninguna de las dos tiene suficiente confianza, el asistente pide reformular la pregunta (*fallback*).
 
@@ -32,12 +32,15 @@ upq-chatbot/
 ├── models/
 │   ├── modelo.pkl                # clasificador elegido (SVM lineal calibrado)
 │   ├── vectorizador.pkl          # TF-IDF del clasificador
-│   └── buscador.pkl              # TF-IDF + matriz de la base de conocimiento
+│   └── buscador.pkl              # TF-IDF + KNN de la base de conocimiento
 ├── notebooks/
 │   └── entrenamiento.ipynb       # ciclo de vida completo del modelo
-├── static/                       # interfaz web (HTML, CSS, JavaScript)
+├── docs/
+│   └── defensa.md                # guía para la revisión presencial
+├── static/                       # avatar e interfaz web extra (HTML, CSS, JS)
 ├── chatbot.py                    # lógica: limpieza, predicción, búsqueda y fallback
-├── app.py                        # servidor web local (Flask): carga, predice y responde
+├── app.py                        # interfaz oficial en Gradio: carga, predice y responde
+├── app_web.py                    # interfaz extra (Flask + static/), misma lógica
 ├── requirements.txt
 ├── README.md
 └── CHECKLIST.md
@@ -140,11 +143,11 @@ En Jupyter: **Kernel → Restart & Run All**. El notebook:
 2. Limpia el texto: minúsculas, sin acentos y sin puntuación.
 3. Separa train/test 80/20 de forma estratificada (`random_state=42`).
 4. Vectoriza con TF-IDF de fragmentos de caracteres (2 a 5 letras), ajustando **solo con train**.
-5. Entrena **SVM lineal** y **Regresión logística** con el mismo split.
-6. Evalúa cada modelo: precisión, recall, F1, matriz de confusión, validación cruzada de 5 particiones y análisis de errores.
-7. Elige el modelo con mayor F1 macro y calcula el umbral de confianza.
+5. Entrena **4 algoritmos** (SVM lineal, Regresión logística, Naive Bayes y KNN) con el mismo split, ajustando sus hiperparámetros con `GridSearchCV` (validación cruzada de 5 particiones solo sobre train).
+6. Evalúa cada modelo en test: precisión, recall, F1, matriz de confusión y análisis de errores.
+7. Elige el modelo con mayor F1 macro en validación cruzada y calcula el umbral de confianza.
 8. Reentrena con todo el corpus y guarda `models/modelo.pkl` y `models/vectorizador.pkl`.
-9. Construye el buscador de la base de conocimiento, lo evalúa (top-1 / top-3), calcula su umbral y guarda `models/buscador.pkl`.
+9. Construye el buscador KNN de la base de conocimiento, lo evalúa (top-1 / top-3), calcula su umbral y guarda `models/buscador.pkl`.
 
 También se puede ejecutar sin abrir Jupyter:
 
@@ -156,18 +159,27 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/entrenamiento.ipyn
 
 ## 4. Levantar la interfaz
 
+### Interfaz oficial (Gradio)
+
 ```bash
 python app.py
 ```
 
-Abre **http://localhost:5000** en el navegador.
+Abre **http://localhost:7860** en el navegador (tarda unos segundos en arrancar).
 
 - Escribe una pregunta o elige una de las tarjetas de sugerencias.
-- Cada respuesta indica su origen: **Respuesta oficial** (intención), **Encontrado en documentos** (búsqueda) o **Sin coincidencias** (fallback), con liga al documento de upq.mx.
-- **Más información de documentos oficiales**: fragmentos relacionados. Se abre solo cuando hay uno muy parecido a la pregunta, por ejemplo el horario exacto de una ruta.
-- **Historial**: las conversaciones se guardan solo en tu navegador.
-- **Ajustes**: tema claro u oscuro, umbral de confianza y “Mostrar detalles técnicos” (intención, confianza y similitud de cada respuesta, útil para la revisión).
-- Se adapta a celular.
+- Cada respuesta indica su origen: **Respuesta oficial** (intención), **Encontrado en documentos oficiales** (búsqueda) o **Sin coincidencias** (fallback), con liga al documento de upq.mx.
+- Si un documento responde la pregunta con más detalle (por ejemplo, el horario exacto de una ruta), se cita directamente en la respuesta. Los demás aparecen en **Más información de documentos oficiales**.
+- **Ajustes** (botón ‹ arriba a la derecha): umbral de confianza, “Mostrar detalles técnicos” (intención, confianza y similitud de cada respuesta, útil para la revisión) y datos del modelo.
+- Modo claro u oscuro según el sistema; también se puede forzar con `http://localhost:7860/?__theme=light` o `?__theme=dark`.
+
+### Interfaz extra (página web propia)
+
+```bash
+python app_web.py
+```
+
+Abre **http://localhost:5000**. Usa el mismo `chatbot.py`, pero con diseño propio: historial de conversaciones guardado en el navegador, modo oscuro con botón, valoraciones y adaptación a celular.
 
 ---
 
@@ -193,21 +205,23 @@ limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
 
 - **TF-IDF** da más peso a los términos que distinguen un tema (*beca*, *kardex*, *estadía*) y menos a los que aparecen en todas las frases (*que*, *la*, *de*).
 - Se usan **fragmentos de caracteres** en lugar de palabras completas: “titulo”, “titularme” y “titulación” comparten `titul`, así el modelo reconoce variantes y errores de dedo.
-- **Similitud coseno:** los vectores TF-IDF están normalizados, así que la similitud entre la pregunta y un fragmento es su producto punto (1 = idénticos, 0 = nada en común).
-- **Limpieza compartida:** `chatbot.py` contiene la limpieza, la predicción y la búsqueda; el notebook y `app.py` lo importan, así el texto se procesa igual al entrenar y al responder.
+- **Búsqueda con KNN:** cada fragmento de la base de conocimiento es una clase con un ejemplo; un `KNeighborsClassifier` con distancia coseno (1 − similitud coseno) asigna la pregunta al fragmento más cercano y devuelve los 2 siguientes como relacionados.
+- **Limpieza compartida:** `chatbot.py` contiene la limpieza, la predicción y la búsqueda; el notebook, `app.py` y `app_web.py` lo importan, así el texto se procesa igual al entrenar y al responder.
 
 ### Resultados
 
-**Clasificador:** 400 frases, test de 80 (20 %), validación cruzada de 5 particiones sobre train.
+**Clasificador:** 400 frases, test de 80 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
 
-| Modelo | Accuracy | Precisión (macro) | Recall (macro) | F1 (macro) | F1 validación cruzada |
-|---|---|---|---|---|---|
-| **SVM lineal** (calibrado) | 0.850 | 0.875 | 0.850 | **0.845** | **0.819 ± 0.016** |
-| Regresión logística | 0.825 | 0.841 | 0.825 | 0.821 | 0.809 ± 0.020 |
+| Modelo | Mejor hiperparámetro | F1 validación cruzada | Accuracy | Precisión (macro) | Recall (macro) | F1 test (macro) |
+|---|---|---|---|---|---|---|
+| **SVM lineal** (calibrado) | C = 10 | **0.824 ± 0.028** | 0.838 | 0.865 | 0.838 | 0.832 |
+| Regresión logística | C = 100 | 0.816 ± 0.029 | 0.838 | 0.857 | 0.838 | 0.835 |
+| Naive Bayes multinomial | alpha = 0.1 | 0.747 ± 0.034 | 0.775 | 0.809 | 0.775 | 0.777 |
+| KNN | k = 9, ponderado | 0.699 ± 0.026 | 0.725 | 0.753 | 0.725 | 0.720 |
 
-**Modelo elegido: SVM lineal.** Ganó en test y en validación cruzada, y es el más estable. Maximiza el margen entre clases, lo que funciona bien con vectores TF-IDF de miles de dimensiones y pocos ejemplos por intención. Se calibra con `CalibratedClassifierCV` para obtener probabilidades. El umbral de confianza es 0.30: pasa el 96 % de los aciertos de test.
+**Modelo elegido: SVM lineal.** Tuvo el mejor F1 en validación cruzada, el criterio definido antes de ver el test. En test empata con la Regresión logística (13 errores de 80 cada uno), pero sus errores tienen menos confianza: con el umbral de 0.30 deja pasar 7 respuestas equivocadas contra 8. Maximiza el margen entre clases, lo que funciona bien con vectores TF-IDF de miles de dimensiones y pocos ejemplos por intención. Se calibra con `CalibratedClassifierCV` para obtener probabilidades. Naive Bayes se equivoca con confianza muy alta (hasta 0.97) y KNN sufre con frases cortas y genéricas.
 
-**Buscador:** con 24 preguntas de prueba, el fragmento correcto sale primero en el 92 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.16, el 90 % de las preguntas fuera de tema van al fallback.
+**Buscador (KNN):** con 24 preguntas de prueba, el fragmento correcto sale primero en el 92 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.16, el 90 % de las preguntas fuera de tema van al fallback.
 
 **Principal fuente de error del clasificador:** palabras genéricas como “upq” o “universidad”, que se concentran en `ubicacion` y `contacto`, y frases ambiguas incluso para una persona. El análisis completo está en las secciones 6.3 y 9 del notebook.
 
@@ -215,5 +229,6 @@ limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
 
 ## Restricciones
 
-- Sin APIs comerciales, modelos generativos ni servicios en la nube (Dialogflow, Botpress, etc.). El servidor escucha solo en `127.0.0.1`.
+- Solo algoritmos de aprendizaje supervisado de scikit-learn; sin APIs comerciales, modelos generativos ni servicios en la nube (Dialogflow, Botpress, etc.).
+- Los servidores escuchan solo en `127.0.0.1` y la telemetría de Gradio está desactivada.
 - Las respuestas son informativas; la información oficial está en [upq.mx](https://www.upq.mx).
