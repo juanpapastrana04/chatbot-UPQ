@@ -9,7 +9,7 @@ Material para preparar la revisión presencial (3 y 4 de diciembre). La defensa 
 | Tiempo | Quién | Qué decir y mostrar |
 |---|---|---|
 | 0:00 – 1:00 | Integrante A | **Problema y objetivo.** Los alumnos preguntan lo mismo una y otra vez (costos, transporte, titulación) y la información está dispersa en PDFs de upq.mx. Hicimos un chatbot que clasifica la pregunta con aprendizaje supervisado y responde con información oficial, todo local. |
-| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 16 intenciones × 25 variantes = 400 frases, con respuesta oficial por intención. Base de conocimiento de 53 fragmentos de 22 documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
+| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 17 intenciones × 25 variantes = 425 frases, con respuesta oficial por intención. Base de conocimiento de 54 fragmentos de 22 documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
 | 2:30 – 4:30 | Integrante B | **Modelo.** Limpieza → split 80/20 estratificado → TF-IDF de caracteres → 4 algoritmos con GridSearchCV. Mostrar la tabla de resultados y la gráfica de hiperparámetros (sección 5). |
 | 4:30 – 6:00 | Integrante C | **Evaluación y elección.** Matrices de confusión, análisis de errores, por qué SVM (sección 6 y 7). Umbral de confianza (sección 7.1). |
 | 6:00 – 8:00 | Integrante C | **Demo en vivo** (ver guion abajo). |
@@ -22,7 +22,8 @@ Activar antes **Ajustes → Mostrar detalles técnicos**, para que se vea la int
 2. **Dato específico:** “¿A qué hora pasa el camión de Pedro Escobedo?” → intención `transporte` + el horario exacto de la ruta 2 citado del PDF.
 3. **Búsqueda en documentos:** “¿Tienen maestrías?” → no hay intención de posgrado; el KNN encuentra el fragmento de posgrados.
 4. **Fallback:** “Recomiéndame una película” → “Sin coincidencias”.
-5. **Umbral:** subir el umbral a 0.90 y repetir una pregunta para mostrar que el sistema prefiere no responder antes que equivocarse.
+5. **Memoria de conversación:** “¿Qué necesito para titularme?” → “dame más detalles” (costo del trámite) → “¿y las fotos?” (documentos y fotografías). Luego, en una conversación nueva: “¿A qué hora pasa el camión?” → “¿y cuánto cuesta?” → 11.90 UMA del transporte, no de la reinscripción.
+6. **Umbral:** subir el umbral a 0.90 y repetir una pregunta para mostrar que el sistema prefiere no responder antes que equivocarse.
 
 > Tener el servidor ya encendido antes de presentar: Gradio tarda unos 15 segundos en arrancar.
 
@@ -32,17 +33,17 @@ Activar antes **Ajustes → Mostrar detalles técnicos**, para que se vea la int
 
 | Dato | Valor |
 |---|---|
-| Intenciones / frases | 16 / 400 (25 por intención) |
-| Split | 80 % train (320) / 20 % test (80), estratificado, `random_state=42` |
+| Intenciones / frases | 17 / 425 (25 por intención) |
+| Split | 80 % train (340) / 20 % test (85), estratificado, `random_state=42` |
 | TF-IDF | Fragmentos de caracteres de 2 a 5 letras (`char_wb`), `sublinear_tf=True` |
-| Palabras vs caracteres | F1 en validación cruzada: 0.69 con palabras vs 0.81 con caracteres |
-| Vocabulario TF-IDF | 4,306 términos (fragmentos) |
-| SVM lineal (elegido) | F1 CV **0.824 ± 0.028** · F1 test **0.832** · C = 10 |
-| Regresión logística | F1 CV 0.816 ± 0.029 · F1 test 0.835 · C = 100 |
-| Naive Bayes | F1 CV 0.747 · F1 test 0.777 · alpha = 0.1 |
-| KNN | F1 CV 0.699 · F1 test 0.720 · k = 9, ponderado por distancia |
-| Umbral de confianza | 0.30 |
-| Buscador (KNN coseno) | Top-1 92 %, top-3 100 %; umbral de similitud 0.16 |
+| Palabras vs caracteres | F1 en validación cruzada: 0.69 con palabras vs 0.80 con caracteres |
+| Vocabulario TF-IDF | 4,439 términos (fragmentos) |
+| SVM lineal (elegido) | F1 CV **0.804 ± 0.091** · F1 test **0.809** · C = 10 |
+| Regresión logística | F1 CV 0.804 ± 0.073 · F1 test 0.806 · C = 3 |
+| Naive Bayes | F1 CV 0.752 · F1 test 0.784 · alpha = 1.0 |
+| KNN | F1 CV 0.724 · F1 test 0.751 · k = 9, ponderado por distancia |
+| Umbral de confianza | 0.35 |
+| Buscador (KNN coseno) | 54 fragmentos · top-1 92 %, top-3 100 % · umbral de similitud 0.16 |
 
 ---
 
@@ -83,14 +84,14 @@ Prueba varios valores del hiperparámetro de cada algoritmo (por ejemplo, C = 0.
 - **Precisión** de una intención: de las veces que el modelo dijo “costos”, ¿cuántas era realmente costos?
 - **Recall** de una intención: de todas las frases que eran costos, ¿cuántas detectó?
 - **F1:** media armónica de precisión y recall; solo es alta si las dos lo son.
-- **F1 macro:** promedio del F1 de las 16 intenciones con el mismo peso, así ninguna intención se puede descuidar.
+- **F1 macro:** promedio del F1 de las 17 intenciones con el mismo peso, así ninguna intención se puede descuidar.
 - **Matriz de confusión:** filas = intención real, columnas = predicha. La diagonal son los aciertos; fuera de la diagonal se ve qué se confunde con qué (por ejemplo, `costos` → `ubicacion`).
 
 ### Calibración (`CalibratedClassifierCV`)
 `LinearSVC` da puntajes, no probabilidades. La calibración ajusta una función sigmoide sobre esos puntajes (con validación cruzada interna de 3 particiones) para convertirlos en probabilidades entre 0 y 1. Sin eso no podríamos usar un umbral de confianza.
 
 ### Umbral de confianza y fallback
-Si la probabilidad de la intención predicha es menor a 0.30, no se da la respuesta de esa intención. El umbral se eligió en el notebook comparando la confianza de aciertos, errores y preguntas fuera de tema.
+Si la probabilidad de la intención predicha es menor a 0.35, no se da la respuesta de esa intención. El umbral se eligió en el notebook comparando la confianza de aciertos, errores y preguntas fuera de tema.
 
 ### Búsqueda en documentos con KNN
 Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `KNeighborsClassifier` con distancia coseno encuentra el fragmento más cercano a la pregunta (eso es la “predicción”) y sus 2 siguientes vecinos se muestran como relacionados. **Distancia coseno = 1 − similitud coseno**; como los vectores TF-IDF están normalizados, la similitud coseno es el producto punto.
@@ -99,20 +100,23 @@ Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `K
 
 ## 4. Preguntas probables del profesor
 
-**¿Por qué eligieron SVM si la Regresión logística tuvo mejor F1 en test (0.835 vs 0.832)?**
-Porque el criterio, definido antes de ver el test, fue el F1 de validación cruzada, donde ganó SVM (0.824 vs 0.816). En test la diferencia es de cero errores (13 y 13 de 80). Además, con el umbral de 0.30 el SVM deja pasar 7 respuestas equivocadas y la Regresión logística 8, porque los errores de la Regresión logística tienen más confianza.
+**¿Por qué eligieron SVM si empató con la Regresión logística?**
+Fijamos el criterio antes de ver el test: primero F1 en validación cruzada y, si hay empate, F1 en test. En validación cruzada empataron (0.804); en test ganó el SVM por muy poco (0.809 vs 0.806, los dos con 16 errores de 85). Siendo honestos, son prácticamente equivalentes: la Regresión logística es algo más estable (± 0.073 vs ± 0.091) y sus errores tienen menos confianza. Preferimos respetar el criterio para no “elegir mirando el test”; cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`).
 
 **¿Por qué Naive Bayes y KNN salieron peor?**
-Naive Bayes supone que los términos son independientes; con fragmentos de caracteres eso es muy falso (`titu`, `titul` y `itul` siempre aparecen juntos), y sus probabilidades se van a los extremos: se equivoca con 0.97 de confianza. KNN depende de las frases más parecidas; con frases cortas y palabras genéricas como “la upq”, los vecinos lo arrastran a la intención equivocada.
+Naive Bayes supone que los términos son independientes; con fragmentos de caracteres eso es muy falso (`titu`, `titul` y `itul` siempre aparecen juntos), así que cuenta varias veces la misma evidencia. KNN depende de las frases más parecidas; con frases cortas y palabras genéricas como “la upq”, los vecinos lo arrastran a la intención equivocada.
 
 **¿Cómo saben que no hay sobreajuste?**
-La validación cruzada (0.824) y el test (0.832) dan resultados parecidos, y la desviación estándar entre particiones es baja (±0.028). Si hubiera sobreajuste, el test sería mucho peor que el entrenamiento y la validación cruzada.
+La validación cruzada (0.804) y el test (0.809) dan resultados muy parecidos. La desviación entre particiones (± 0.09) viene sobre todo de las intenciones de conversación (`saludo`, `despedida`, `mas_detalles`), con frases muy cortas que se confunden entre sí. Si hubiera sobreajuste, el test sería mucho peor que el entrenamiento y la validación cruzada.
 
 **¿Qué pasa si alguien pregunta algo que no está en el corpus?**
 Primero el clasificador da una confianza baja; luego el KNN busca en los documentos oficiales; si la similitud también es baja, el asistente responde “Sin coincidencias” y sugiere temas o upq.mx. Es la lógica de fallback.
 
-**¿Por qué el umbral es 0.30 y no 0.50?**
-Con 16 intenciones, una probabilidad de 0.30 ya es casi 5 veces más que el azar (1/16 = 0.06). En el notebook se probaron umbrales de 0.05 a 0.95 y 0.30 fue el que mejor separó aciertos de errores y preguntas fuera de tema: deja pasar el 100 % de los aciertos de test.
+**¿Por qué el umbral es 0.35 y no 0.50?**
+Con 17 intenciones, una probabilidad de 0.35 ya es casi 6 veces más que el azar (1/17 ≈ 0.06). En el notebook se probaron umbrales de 0.05 a 0.95 y 0.35 fue el que mejor separó aciertos de errores y preguntas fuera de tema: deja pasar el 100 % de los aciertos de test.
+
+**¿Cómo entiende “dame más detalles” si cada pregunta se clasifica sola?**
+“Dame más detalles” es una intención más del corpus (`mas_detalles`, 25 variantes), así que el clasificador la reconoce como cualquier otra. La interfaz guarda una memoria pequeña (pregunta anterior, tema y fragmentos ya mostrados) y cuando aparece esa intención el asistente busca con el KNN el siguiente fragmento del mismo tema que no había mostrado. Para seguimientos como “¿y cuánto cuesta?”, si la frase empieza con un conector y pregunta por un atributo (costo, fecha, horario…), se busca ese dato dentro del tema anterior. Está en la sección 9.4 del notebook.
 
 **¿La búsqueda en documentos es aprendizaje supervisado?**
 Sí: es un `KNeighborsClassifier`, uno de los algoritmos de la lista de la tarea. Cada fragmento es una clase etiquetada y el modelo asigna la pregunta a la clase del vecino más cercano.

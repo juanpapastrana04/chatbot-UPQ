@@ -4,10 +4,12 @@ Chatbot que responde dudas de alumnos y aspirantes de la **Universidad Politécn
 
 Combina dos modelos de **aprendizaje supervisado** con scikit-learn:
 
-1. **Clasificador de intenciones** (TF-IDF + SVM lineal, elegido entre 4 algoritmos): reconoce el tema de la pregunta (16 intenciones) y da la respuesta oficial de ese tema.
+1. **Clasificador de intenciones** (TF-IDF + SVM lineal, elegido entre 4 algoritmos): reconoce el tema de la pregunta (17 intenciones) y da la respuesta oficial de ese tema.
 2. **Búsqueda en documentos oficiales** (TF-IDF + KNN con distancia coseno): si la pregunta es más específica, encuentra el fragmento más parecido en una base de conocimiento construida con 22 documentos de upq.mx.
 
 Si ninguna de las dos tiene suficiente confianza, el asistente pide reformular la pregunta (*fallback*).
+
+Además tiene **memoria de conversación**: entiende “dame más detalles” y preguntas de seguimiento como “¿y cuánto cuesta?”.
 
 Todo se ejecuta **localmente**: no usa APIs comerciales, modelos de lenguaje ni servicios en la nube.
 
@@ -27,7 +29,7 @@ upq-chatbot/
 ├── data/
 │   ├── corpus_upq.csv            # corpus de intenciones: texto, intencion, respuesta
 │   ├── corpus_persona_*.csv      # partes del corpus de cada integrante
-│   ├── base_conocimiento.csv     # 53 fragmentos de documentos oficiales de upq.mx
+│   ├── base_conocimiento.csv     # 54 fragmentos de documentos oficiales de upq.mx
 │   └── fuentes_intenciones.csv   # documento oficial de cada intención
 ├── models/
 │   ├── modelo.pkl                # clasificador elegido (SVM lineal calibrado)
@@ -88,7 +90,7 @@ CSV en UTF-8 con tres columnas:
 | `intencion` | Etiqueta en minúsculas, sin acentos, con guion bajo | `costos` |
 | `respuesta` | Respuesta oficial (la misma en todas las filas de esa intención) | `Las cuotas de la UPQ se fijan en UMA…` |
 
-**16 intenciones × 25 variantes = 400 frases:** `carreras`, `admision`, `costos`, `becas`, `ubicacion`, `contacto`, `horarios`, `calendario_escolar`, `transporte`, `servicio_social`, `estadias`, `titulacion`, `tramites_constancias`, `facturacion`, `saludo` y `despedida`.
+**17 intenciones × 25 variantes = 425 frases:** `carreras`, `admision`, `costos`, `becas`, `ubicacion`, `contacto`, `horarios`, `calendario_escolar`, `transporte`, `servicio_social`, `estadias`, `titulacion`, `tramites_constancias`, `facturacion`, `saludo`, `despedida` y `mas_detalles` (peticiones como “dame más detalles”, que usa la memoria de conversación).
 
 Cada integrante tiene su archivo `data/corpus_persona_a.csv`, `_b` o `_c`. Para unirlos en el corpus final:
 
@@ -98,7 +100,7 @@ python -c "import pandas as pd, glob; pd.concat([pd.read_csv(f) for f in sorted(
 
 ### Base de conocimiento (`data/base_conocimiento.csv`)
 
-53 fragmentos cortos tomados de documentos oficiales: rutas y horarios de transporte, convocatorias de reinscripción, titulación y transporte, calendario escolar, preguntas frecuentes, facturación, estacionamiento, reposición de credencial, directorio, carreras y posgrados.
+54 fragmentos cortos tomados de documentos oficiales: rutas y horarios de transporte, convocatorias de reinscripción, titulación y transporte, calendario escolar, preguntas frecuentes, facturación, estacionamiento, reposición de credencial, directorio, carreras y posgrados.
 
 | Columna | Contenido |
 |---|---|
@@ -195,7 +197,7 @@ limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
       └──► Buscador      (buscador.pkl)                  → fragmento más parecido + similitud
       │
       ▼
-¿confianza ≥ umbral (0.30)?
+¿confianza ≥ umbral (0.35)?
    sí ──► respuesta oficial de la intención + fragmentos relacionados
           (excepción: si la confianza < 0.60 y hay un fragmento muy parecido, gana el fragmento)
    no ──► ¿similitud ≥ umbral de búsqueda (0.16)?
@@ -208,18 +210,30 @@ limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
 - **Búsqueda con KNN:** cada fragmento de la base de conocimiento es una clase con un ejemplo; un `KNeighborsClassifier` con distancia coseno (1 − similitud coseno) asigna la pregunta al fragmento más cercano y devuelve los 2 siguientes como relacionados.
 - **Limpieza compartida:** `chatbot.py` contiene la limpieza, la predicción y la búsqueda; el notebook, `app.py` y `app_web.py` lo importan, así el texto se procesa igual al entrenar y al responder.
 
+### Memoria de conversación
+
+Cada pregunta se clasifica sola, así que “dame más detalles” no tiene palabras de ningún tema. Para entender el contexto, la interfaz guarda una memoria pequeña (pregunta anterior, tema y fragmentos ya mostrados) y la manda en cada turno:
+
+| El alumno escribe… | Qué hace el asistente |
+|---|---|
+| “Dame más detalles”, “explícame mejor”, “¿qué más?” | El clasificador detecta la intención `mas_detalles` y el asistente muestra **el siguiente fragmento del mismo tema** que todavía no había mostrado (uno por petición), indicando cuántos quedan. |
+| “¿Y cuánto cuesta?”, “¿y cuándo es?”, “¿y dónde?” (después de otro tema) | Si la frase empieza con un conector (“y”, “pero”, “entonces”…) y pregunta por un atributo (costo, horario, fecha, lugar, contacto), se busca ese dato **dentro del tema anterior**. Ejemplo: transporte → “¿y cuánto cuesta?” → 11.90 UMA. |
+| Frases cortas o con conector en las que el clasificador duda (confianza < 0.60) | Se clasifican junto con la pregunta anterior y se usa la interpretación con más confianza. |
+
+La interfaz lo indica con “↪ Entendí que sigues hablando del tema anterior”. Está implementado en `Chatbot.responder` (`chatbot.py`) y demostrado en la sección 9.4 del notebook.
+
 ### Resultados
 
-**Clasificador:** 400 frases, test de 80 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
+**Clasificador:** 425 frases, test de 85 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
 
 | Modelo | Mejor hiperparámetro | F1 validación cruzada | Accuracy | Precisión (macro) | Recall (macro) | F1 test (macro) |
 |---|---|---|---|---|---|---|
-| **SVM lineal** (calibrado) | C = 10 | **0.824 ± 0.028** | 0.838 | 0.865 | 0.838 | 0.832 |
-| Regresión logística | C = 100 | 0.816 ± 0.029 | 0.838 | 0.857 | 0.838 | 0.835 |
-| Naive Bayes multinomial | alpha = 0.1 | 0.747 ± 0.034 | 0.775 | 0.809 | 0.775 | 0.777 |
-| KNN | k = 9, ponderado | 0.699 ± 0.026 | 0.725 | 0.753 | 0.725 | 0.720 |
+| **SVM lineal** (calibrado) | C = 10 | **0.804 ± 0.091** | 0.812 | 0.846 | 0.812 | **0.809** |
+| Regresión logística | C = 3 | **0.804 ± 0.073** | 0.812 | 0.839 | 0.812 | 0.806 |
+| Naive Bayes multinomial | alpha = 1.0 | 0.752 ± 0.082 | 0.788 | 0.815 | 0.788 | 0.784 |
+| KNN | k = 9, ponderado | 0.724 ± 0.059 | 0.753 | 0.796 | 0.753 | 0.751 |
 
-**Modelo elegido: SVM lineal.** Tuvo el mejor F1 en validación cruzada, el criterio definido antes de ver el test. En test empata con la Regresión logística (13 errores de 80 cada uno), pero sus errores tienen menos confianza: con el umbral de 0.30 deja pasar 7 respuestas equivocadas contra 8. Maximiza el margen entre clases, lo que funciona bien con vectores TF-IDF de miles de dimensiones y pocos ejemplos por intención. Se calibra con `CalibratedClassifierCV` para obtener probabilidades. Naive Bayes se equivoca con confianza muy alta (hasta 0.97) y KNN sufre con frases cortas y genéricas.
+**Modelo elegido: SVM lineal.** En validación cruzada empató con la Regresión logística (0.804); según el criterio definido antes de ver el test, el empate se rompe con el F1 en test, donde gana el SVM (0.809 vs 0.806, ambos con 16 errores de 85). La diferencia es prácticamente nula: la Regresión logística es algo más estable y sería una elección igual de válida (el notebook lo discute). El SVM maximiza el margen entre clases, lo que funciona bien con vectores TF-IDF de miles de dimensiones y pocos ejemplos por intención, y se calibra con `CalibratedClassifierCV` para obtener probabilidades. Con el umbral de 0.35, 12 de sus 16 errores no llegan al usuario (pasan a la búsqueda o al fallback).
 
 **Buscador (KNN):** con 24 preguntas de prueba, el fragmento correcto sale primero en el 92 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.16, el 90 % de las preguntas fuera de tema van al fallback.
 

@@ -9,7 +9,8 @@ Este archivo SOLO:
   2. Sirve la interfaz web (static/).
   3. Expone la API que usa la interfaz:
        GET  /api/info  -> datos del modelo para la interfaz
-       POST /api/chat  -> {"mensaje": "...", "umbral": 0.3} -> respuesta del chatbot
+       POST /api/chat  -> {"mensaje": "...", "umbral": 0.3, "contexto": {...}} -> respuesta del chatbot
+                          (el "contexto" es la memoria de la conversación que devolvió la respuesta anterior)
 
 El entrenamiento vive en notebooks/entrenamiento.ipynb. Todo corre local: no usa APIs externas.
 
@@ -69,7 +70,7 @@ def chat():
     except (TypeError, ValueError):
         umbral = None
 
-    return jsonify(bot.responder(mensaje, umbral=umbral))
+    return jsonify(bot.responder(mensaje, umbral=umbral, contexto=datos.get("contexto")))
 
 
 if __name__ == "__main__":

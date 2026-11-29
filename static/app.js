@@ -205,18 +205,20 @@
     intencion: { clase: "badge--oficial", icono: "check", texto: "Respuesta oficial" },
     busqueda: { clase: "badge--doc", icono: "buscar", texto: "Encontrado en documentos" },
     fallback: { clase: "badge--fallback", icono: "alerta", texto: "Sin coincidencias" },
+    detalles: { clase: "badge--doc", icono: "doc", texto: "Más detalles del tema" },
   };
 
   /** Crea el mensaje del asistente. Devuelve { nodo, texto, extras } para poder animarlo. */
   function mensajeAsistente(d, { id, animar }) {
     const badge = BADGES[d.tipo];
-    const sinBadge = d.tipo === "intencion" && (d.intencion === "saludo" || d.intencion === "despedida");
+    const sinBadge = d.tipo === "intencion" && ["saludo", "despedida", "mas_detalles"].includes(d.intencion);
     const texto = el("div", { class: "msg__text" });
-    if (d.tipo === "busqueda" && d.titulo) {
-      texto.innerHTML = `<span class="doc-title">${escapar(d.titulo)}</span>` + formatear(d.respuesta);
-    } else {
-      texto.innerHTML = formatear(d.respuesta);
-    }
+    let html = "";
+    if (d.uso_contexto) html += `<p class="context-note">↪ Entendí que sigues hablando del tema anterior.</p>`;
+    if ((d.tipo === "busqueda" || d.tipo === "detalles") && d.titulo) html += `<span class="doc-title">${escapar(d.titulo)}</span>`;
+    html += formatear(d.respuesta);
+    if (d.restantes) html += `<p class="context-note">Escribe «más detalles» para ver más (${d.restantes} disponibles).</p>`;
+    texto.innerHTML = html;
 
     const extras = el("div", { class: "msg__extras" });
 
@@ -275,7 +277,7 @@
 
   function detalleTecnico(d) {
     let s = `${d.intencion} · ${(d.confianza * 100).toFixed(0)}%`;
-    if (d.tipo === "busqueda") s += ` · similitud ${d.similitud.toFixed(2)}`;
+    if (d.similitud != null) s += ` · similitud ${d.similitud.toFixed(2)}`;
     return s;
   }
 
@@ -325,7 +327,7 @@
         fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mensaje: texto, umbral: estado.ajustes.umbral }),
+          body: JSON.stringify({ mensaje: texto, umbral: estado.ajustes.umbral, contexto: c.contexto || null }),
         }),
         esperar(reducirMovimiento ? 0 : 550),   // pausa breve para que se sienta natural
       ]);
@@ -334,6 +336,7 @@
 
       escribiendo.remove();
       const idMsg = `${c.id}-${c.mensajes.length}`;
+      c.contexto = datos.contexto;              // memoria para el siguiente turno
       c.mensajes.push({ rol: "bot", datos });
       c.actualizada = Date.now();
       guardarConversaciones();

@@ -319,6 +319,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .msg__text strong { font-weight: 650; }
 .msg--fallback .msg__text { color: var(--text-2); }
 .doc-title { display: block; font-weight: 650; margin-bottom: 4px; }
+.context-note { font-size: 13px; font-style: italic; color: var(--muted); }
 
 .cursor::after {
   content: ""; display: inline-block; width: 7px; height: 1.05em;

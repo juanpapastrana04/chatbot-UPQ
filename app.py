@@ -42,6 +42,7 @@ ETIQUETAS = {
     "intencion": ("oficial", "✓ Respuesta oficial"),
     "busqueda": ("doc", "🔎 Encontrado en documentos oficiales"),
     "fallback": ("fallback", "⚠ Sin coincidencias"),
+    "detalles": ("doc", "📚 Más detalles del tema"),
 }
 
 SUGERENCIAS = [
@@ -57,11 +58,13 @@ SUGERENCIAS = [
 def texto_respuesta(d: dict, detalles: bool) -> str:
     """Arma el Markdown principal de la respuesta: etiqueta, texto, fuente y detalles técnicos."""
     partes = []
-    es_cortesia = d["tipo"] == "intencion" and d["intencion"] in ("saludo", "despedida")
+    es_cortesia = d["tipo"] == "intencion" and d["intencion"] in ("saludo", "despedida", "mas_detalles")
     if not es_cortesia:
         clase, etiqueta = ETIQUETAS[d["tipo"]]
         partes.append(f'<span class="upq-badge upq-badge--{clase}">{etiqueta}</span>')
-    if d["tipo"] == "busqueda":
+    if d.get("uso_contexto"):
+        partes.append("_↪ Entendí que sigues hablando del tema anterior._")
+    if d["tipo"] in ("busqueda", "detalles") and d.get("titulo"):
         partes.append(f"**{d['titulo']}**")
     partes.append(d["respuesta"])
     # Fragmentos muy parecidos a la pregunta: se muestran directo, como cita del documento
@@ -71,9 +74,11 @@ def texto_respuesta(d: dict, detalles: bool) -> str:
     if d["fuentes"]:
         fuentes = " · ".join(f"[{f['titulo']}]({f['url']})" for f in d["fuentes"])
         partes.append(f"📄 **Fuente:** {fuentes}")
+    if d.get("restantes"):
+        partes.append(f"_Escribe «más detalles» para ver más ({d['restantes']} disponibles)._")
     if detalles:
         tecnico = f"intención: {d['intencion']} · confianza: {d['confianza']:.0%}"
-        if d["tipo"] == "busqueda":
+        if d.get("similitud") is not None:
             tecnico += f" · similitud: {d['similitud']:.2f}"
         partes.append(f"`{tecnico}`")
     return "\n\n".join(partes)
@@ -95,15 +100,17 @@ def mensaje_relacionados(d: dict) -> gr.ChatMessage | None:
 # --------------------------------------------------------------------------
 # Lógica del chat
 # --------------------------------------------------------------------------
-def responder(mensaje: str, historial: list, umbral: float, detalles: bool):
-    """Recibe la pregunta, consulta el modelo y va mostrando la respuesta palabra por palabra."""
+def responder(mensaje: str, historial: list, umbral: float, detalles: bool, contexto: dict | None):
+    """Recibe la pregunta, consulta el modelo (con la memoria de la conversación)
+    y va mostrando la respuesta palabra por palabra."""
     mensaje = (mensaje or "").strip()
     if not mensaje:
-        yield "", historial
+        yield "", historial, contexto
         return
 
     historial = historial + [gr.ChatMessage(role="user", content=mensaje)]
-    d = bot.responder(mensaje[:500], umbral=umbral)
+    d = bot.responder(mensaje[:500], umbral=umbral, contexto=contexto)
+    contexto = d["contexto"]
 
     # Efecto de escritura: la respuesta aparece por partes
     completo = texto_respuesta(d, detalles)
@@ -111,14 +118,14 @@ def responder(mensaje: str, historial: list, umbral: float, detalles: bool):
     paso = max(1, len(palabras) // 40)
     for i in range(paso, len(palabras) + paso, paso):
         parcial = " ".join(palabras[:i])
-        yield "", historial + [gr.ChatMessage(role="assistant", content=parcial)]
+        yield "", historial + [gr.ChatMessage(role="assistant", content=parcial)], contexto
         time.sleep(0.015)
 
     historial = historial + [gr.ChatMessage(role="assistant", content=completo)]
     extra = mensaje_relacionados(d)
     if extra:
         historial.append(extra)
-    yield "", historial
+    yield "", historial, contexto
 
 
 def usar_sugerencia(evento: gr.SelectData):
@@ -229,6 +236,7 @@ INFO_MODELO = "".join(
 # --------------------------------------------------------------------------
 with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True) as demo:
     gr.HTML(ENCABEZADO)
+    memoria = gr.State(None)   # memoria de la conversación (tema anterior, fragmentos ya mostrados)
 
     with gr.Sidebar(label="Ajustes", open=False, position="right"):
         gr.Markdown("### ⚙️ Ajustes")
@@ -266,11 +274,11 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         '<a href="https://www.upq.mx" target="_blank" rel="noopener">upq.mx</a>.</p>'
     )
 
-    entrada.submit(responder, [entrada, chat, umbral, detalles], [entrada, chat])
-    chat.example_select(usar_sugerencia, None, entrada).then(
-        responder, [entrada, chat, umbral, detalles], [entrada, chat]
-    )
-    nueva.click(lambda: ([], ""), None, [chat, entrada])
+    entradas = [entrada, chat, umbral, detalles, memoria]
+    salidas = [entrada, chat, memoria]
+    entrada.submit(responder, entradas, salidas)
+    chat.example_select(usar_sugerencia, None, entrada).then(responder, entradas, salidas)
+    nueva.click(lambda: ([], "", None), None, [chat, entrada, memoria])
 
 
 if __name__ == "__main__":

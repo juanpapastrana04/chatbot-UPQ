@@ -6,7 +6,7 @@
 ## Pasos (en orden)
 
 - [x] **Paso 1. Entorno:** entorno virtual + `requirements.txt`
-- [x] **Paso 2. Corpus (15%):** 16 intenciones x 25 variantes = 400 filas en `data/corpus_upq.csv`, con respuesta oficial de upq.mx. Además, base de conocimiento con 53 fragmentos oficiales. **Revisar en equipo** que las variantes y respuestas estén bien.
+- [x] **Paso 2. Corpus (15%):** 17 intenciones x 25 variantes = 425 filas en `data/corpus_upq.csv` (incluye `mas_detalles` para la memoria de conversación), con respuesta oficial de upq.mx. Además, base de conocimiento con 54 fragmentos oficiales. **Revisar en equipo** que las variantes y respuestas estén bien.
 - [x] **Paso 3. Notebook, carga y limpieza:** `notebooks/entrenamiento.ipynb`
 - [x] **Paso 4. TF-IDF:** fragmentos de caracteres (2-5), ajustado solo con train
 - [x] **Paso 5. Algoritmos (35%):** 4 algoritmos (SVM lineal, Regresión logística, Naive Bayes, KNN) con `GridSearchCV`, mismo split y misma evaluación
