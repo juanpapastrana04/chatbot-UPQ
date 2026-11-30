@@ -7,7 +7,7 @@ Combina dos modelos de **aprendizaje supervisado** con scikit-learn:
 1. **Clasificador de intenciones** (TF-IDF + SVM lineal, elegido entre 4 algoritmos): reconoce el tema de la pregunta (18 intenciones) y da la respuesta oficial de ese tema.
 2. **Búsqueda en documentos oficiales** (TF-IDF + KNN con distancia coseno): si la pregunta es más específica, encuentra el fragmento más parecido en una base de conocimiento construida con 23 documentos oficiales de la UPQ.
 
-Si ninguna de las dos tiene suficiente confianza, el asistente pide reformular la pregunta (*fallback*).
+Si la pregunta no tiene que ver con la UPQ, o no hay información oficial para responderla, el asistente lo dice claramente: **“no tengo esa información”** (una clase de rechazo `fuera_de_tema`, zonas de decisión y reglas explícitas; ver sección 5).
 
 Además tiene **memoria de conversación**: entiende “dame más detalles” y preguntas de seguimiento como “¿y cuánto cuesta?”.
 
@@ -30,7 +30,8 @@ upq-chatbot/
 │   ├── corpus_upq.csv            # corpus de intenciones: texto, intencion, respuesta
 │   ├── corpus_persona_*.csv      # partes del corpus de cada integrante
 │   ├── base_conocimiento.csv     # 60 fragmentos de documentos oficiales de la UPQ
-│   └── fuentes_intenciones.csv   # documento oficial de cada intención
+│   ├── fuentes_intenciones.csv   # documento oficial de cada intención
+│   └── fuera_de_tema.csv         # 215 preguntas que NO se deben responder (clase de rechazo)
 ├── models/
 │   ├── modelo.pkl                # clasificador elegido (SVM lineal calibrado)
 │   ├── vectorizador.pkl          # TF-IDF del clasificador
@@ -196,22 +197,48 @@ Pregunta del alumno
       ▼
 limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
       │
-      ├──► Clasificador  (vectorizador.pkl + modelo.pkl) → intención + confianza
+      ├──► Clasificador  (vectorizador.pkl + modelo.pkl) → intención + confianza + prob. "fuera de tema"
       └──► Buscador      (buscador.pkl)                  → fragmento más parecido + similitud
       │
       ▼
-¿confianza ≥ umbral (0.35)?
-   sí ──► respuesta oficial de la intención + fragmentos relacionados
+PUERTA DE ENTRADA: ¿se puede responder con información de la UPQ?
+   · reglas: otra institución, hora/fecha actual, pedidos dañinos, texto vacío ──► "no tengo esa información"
+   · prob. fuera de tema ≥ 0.65 (zona alta)   ──► "no tengo esa información" (salvo documento muy parecido)
+   · prob. fuera de tema ≥ 0.40 (zona dudosa) ──► solo con evidencia (intención ≥ 0.60, documento muy
+                                                   parecido o seguimiento del tema anterior); palabra
+                                                   desconocida (p. ej. "wifi") ──► "no tengo esa información"
+      │ pasa
+      ▼
+¿confianza ≥ umbral (0.30)?
+   sí ──► respuesta oficial de la intención + fragmentos relacionados del mismo tema
           (excepción: si la confianza < 0.60 y hay un fragmento muy parecido, gana el fragmento)
    no ──► ¿similitud ≥ umbral de búsqueda (0.17)?
              sí ──► fragmento del documento oficial
-             no ──► mensaje de respaldo (fallback)
+             no ──► "no tengo esa información" (fallback)
 ```
 
 - **TF-IDF** da más peso a los términos que distinguen un tema (*beca*, *kardex*, *estadía*) y menos a los que aparecen en todas las frases (*que*, *la*, *de*).
 - Se usan **fragmentos de caracteres** en lugar de palabras completas: “titulo”, “titularme” y “titulación” comparten `titul`, así el modelo reconoce variantes y errores de dedo.
 - **Búsqueda con KNN:** cada fragmento de la base de conocimiento es una clase con un ejemplo; un `KNeighborsClassifier` con distancia coseno (1 − similitud coseno) asigna la pregunta al fragmento más cercano y devuelve los 2 siguientes como relacionados.
 - **Limpieza compartida:** `chatbot.py` contiene la limpieza, la predicción y la búsqueda; el notebook, `app.py` y `app_web.py` lo importan, así el texto se procesa igual al entrenar y al responder.
+
+### Preguntas que no se pueden responder
+
+Un clasificador de intenciones **siempre** elige alguna de sus clases: sin protección, “¿qué hora es?” se respondería como `horarios` y “becas de la UNAM” como `becas`. Para que el asistente diga claramente **“no tengo esa información”**:
+
+1. **Clase de rechazo `fuera_de_tema`** (aprendizaje supervisado): se entrena con 215 preguntas en `data/fuera_de_tema.csv` (conocimiento general, tareas, entretenimiento, compras, otras universidades, política, salud, programación, frases sin sentido y preguntas de la UPQ sin información oficial). Es la técnica estándar de los asistentes conversacionales (*out of scope*).
+2. **Tres zonas de decisión** según su probabilidad (sección 7.2 del notebook): baja → flujo normal; dudosa (≥ 0.40) → solo se responde con evidencia; alta (≥ 0.65) → se rechaza, salvo que un documento oficial sea muy parecido (“perdí mi credencial”).
+3. **Reglas explícitas** para huecos que el modelo no cubre: otras instituciones (UNAM, IPN, UAQ, Tec…), la hora o fecha actual, pedidos dañinos (“hackear”) y palabras que no aparecen en ningún dato oficial (“wifi”).
+4. **La memoria no se usa ni cambia** cuando la pregunta es ajena: “¿y el clima?” después de hablar del camión ya no responde del transporte, y “dame más detalles de la segunda guerra mundial” no amplía el tema anterior.
+
+**Auditoría** (sección 10 del notebook, con preguntas que **no** se usaron para entrenar):
+
+| Grupo | Resultado |
+|---|---|
+| Preguntas fuera de tema (“¿Quién ganó el mundial?”, “¿Cuánto cuesta un iPhone?”, “¿qué hora es?”…) | **21/21** reciben “no tengo esa información” |
+| Conversaciones tramposas (camión → “¿y cuánto cuesta un iPhone?”) | **5/5** |
+| Preguntas de la UPQ sin información oficial (cafetería, alberca, wifi…) | **4/4** |
+| Preguntas válidas de la UPQ (para comprobar que no se rechaza de más) | **16/16** se responden |
 
 ### Memoria de conversación
 
@@ -227,20 +254,20 @@ La interfaz lo indica con “↪ Entendí que sigues hablando del tema anterior�
 
 ### Resultados
 
-**Clasificador:** 450 frases, test de 90 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
+**Clasificador:** 665 frases (450 de 18 intenciones + 215 de `fuera_de_tema`), test de 133 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
 
 | Modelo | Mejor hiperparámetro | F1 validación cruzada | Accuracy | Precisión (macro) | Recall (macro) | F1 test (macro) |
 |---|---|---|---|---|---|---|
-| **SVM lineal** (calibrado) | C = 10 | **0.828 ± 0.040** | 0.767 | 0.787 | 0.767 | 0.765 |
-| Regresión logística | C = 3 | 0.814 ± 0.026 | 0.778 | 0.814 | 0.778 | **0.777** |
-| Naive Bayes multinomial | alpha = 0.3 | 0.760 ± 0.042 | 0.733 | 0.780 | 0.733 | 0.730 |
-| KNN | k = 5, ponderado | 0.721 ± 0.053 | 0.711 | 0.761 | 0.711 | 0.709 |
+| **SVM lineal** (calibrado) | C = 3 | **0.749 ± 0.034** | 0.722 | 0.807 | 0.694 | 0.727 |
+| Regresión logística | C = 100 | 0.740 ± 0.027 | 0.737 | 0.825 | 0.687 | **0.731** |
+| Naive Bayes multinomial | alpha = 0.03 | 0.711 ± 0.025 | 0.707 | 0.701 | 0.692 | 0.674 |
+| KNN | k = 7, ponderado | 0.676 ± 0.053 | 0.654 | 0.687 | 0.693 | 0.670 |
 
-**Modelo elegido: SVM lineal.** Tiene el mejor F1 en validación cruzada (0.828), el criterio definido antes de ver el test. En test la Regresión logística queda un poco arriba (0.777 vs 0.765; 20 vs 21 errores), pero el test tiene solo 5 frases por intención y un error mueve el F1 ~0.01, mientras que la validación cruzada usa las 360 frases de entrenamiento: es la medición más confiable. Los dos modelos son prácticamente equivalentes (el notebook lo discute). El SVM maximiza el margen entre clases, lo que funciona bien con vectores TF-IDF de miles de dimensiones y pocos ejemplos por intención, y se calibra con `CalibratedClassifierCV` para obtener probabilidades. Con el umbral de 0.35, 15 de sus 21 errores no llegan al usuario (pasan a la búsqueda o al fallback).
+**Modelo elegido: SVM lineal.** Tiene el mejor F1 en validación cruzada (0.749), el criterio definido antes de ver el test. En test la Regresión logística queda apenas arriba (0.731 vs 0.727; 35 vs 37 errores de 133), pero cada intención tiene solo 5 frases de test y un error mueve el F1 ~0.01: la validación cruzada es más confiable. Los dos modelos son prácticamente equivalentes (el notebook lo discute). El F1 es menor que sin clase de rechazo (0.828) porque `fuera_de_tema` es la clase más difícil; a cambio, el sistema completo ya no responde lo que no debe (auditoría 100 %). El SVM maximiza el margen entre clases y se calibra con `CalibratedClassifierCV` para obtener probabilidades.
 
 **Buscador (KNN):** con 24 preguntas de prueba, el fragmento correcto sale primero en el 88 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.17, el 90 % de las preguntas fuera de tema van al fallback.
 
-**Principal fuente de error del clasificador:** palabras genéricas como “upq” o “universidad”, que se concentran en `ubicacion` y `contacto`, y frases ambiguas incluso para una persona. El análisis completo está en las secciones 6.3 y 9 del notebook.
+**Principal fuente de error del clasificador:** la frontera con `fuera_de_tema` (preguntas ajenas parecidas a `contacto` o `tramites_constancias`, y frases cortas de la UPQ marcadas como ajenas). Por eso la decisión final no usa la predicción sola: combina zonas, documentos y reglas. El análisis completo está en las secciones 6.3, 7.2 y 10 del notebook.
 
 ---
 

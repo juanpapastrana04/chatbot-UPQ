@@ -204,7 +204,8 @@
   const BADGES = {
     intencion: { clase: "badge--oficial", icono: "check", texto: "Respuesta oficial" },
     busqueda: { clase: "badge--doc", icono: "buscar", texto: "Encontrado en documentos" },
-    fallback: { clase: "badge--fallback", icono: "alerta", texto: "Sin coincidencias" },
+    fallback: { clase: "badge--fallback", icono: "alerta", texto: "Sin información" },
+    fuera_de_tema: { clase: "badge--fallback", icono: "alerta", texto: "Fuera de tema" },
     detalles: { clase: "badge--doc", icono: "doc", texto: "Más detalles del tema" },
   };
 
@@ -278,6 +279,7 @@
   function detalleTecnico(d) {
     let s = `${d.intencion} · ${(d.confianza * 100).toFixed(0)}%`;
     if (d.similitud != null) s += ` · similitud ${d.similitud.toFixed(2)}`;
+    if (d.rechazo != null) s += ` · fuera de tema ${(d.rechazo * 100).toFixed(0)}%`;
     return s;
   }
 

@@ -2,6 +2,13 @@
 Logica del Chatbot UPQ (compartida por app.py y el notebook).
 
 Flujo de respuesta:
+  0. Puerta de entrada: ¿la pregunta es de la UPQ?
+     - El clasificador tiene una clase de rechazo, "fuera_de_tema", entrenada con
+       preguntas ajenas a la UPQ o sin informacion oficial (data/fuera_de_tema.csv).
+       Segun su probabilidad hay tres zonas: alta (se rechaza salvo que un documento
+       oficial sea muy parecido), dudosa (solo se responde si hay evidencia) y baja.
+     - Reglas explicitas para huecos conocidos: otras instituciones (UNAM, IPN, UAQ...)
+       y preguntas por la hora o fecha actual.
   1. Clasificador de intenciones (TF-IDF + modelo elegido en el notebook).
      Si la confianza >= umbral -> respuesta oficial de esa intencion.
   2. Si no, busqueda en la base de conocimiento (fragmentos de documentos
@@ -79,12 +86,62 @@ TEMAS_POR_INTENCION = {
     "autoridades": ["autoridades"],
 }
 
-MENSAJE_FALLBACK = (
-    "Perdón, no encontré información sobre eso. Puedo ayudarte con **carreras, admisión, costos, becas, "
-    "ubicación, contacto, autoridades, horarios, calendario escolar, transporte, servicio social, estadías, "
-    "titulación, trámites y facturación**. ¿Podrías reformular tu pregunta? También puedes consultar https://www.upq.mx "
-    "o llamar al 442 101 9000."
+TEMAS_DISPONIBLES = (
+    "**carreras, admisión, costos, becas, ubicación, contacto, autoridades, horarios, calendario escolar, "
+    "transporte, servicio social, estadías, titulación, trámites y facturación**"
 )
+
+# Pregunta de la UPQ, pero sin informacion en el corpus ni en los documentos
+MENSAJE_FALLBACK = (
+    "Lo siento, **no tengo esa información** en los documentos oficiales de la UPQ que conozco. "
+    f"Puedo ayudarte con {TEMAS_DISPONIBLES}. Si tu duda es de otro tema, consulta https://www.upq.mx "
+    "o llama al 442 101 9000."
+)
+
+# Pregunta ajena a la UPQ o sin informacion oficial disponible
+MENSAJE_FUERA_DE_TEMA = (
+    "Lo siento, **no tengo esa información**. Soy el asistente de la Universidad Politécnica de Querétaro y solo "
+    f"respondo con información oficial sobre {TEMAS_DISPONIBLES}. Para otras dudas de la UPQ consulta "
+    "https://www.upq.mx o llama al 442 101 9000."
+)
+
+# Pregunta sobre otra institucion
+MENSAJE_OTRA_INSTITUCION = (
+    "Lo siento, **no tengo esa información**: solo cuento con información oficial de la **Universidad Politécnica "
+    "de Querétaro (UPQ)**, no de otras instituciones. Si quieres, pregúntame lo mismo sobre la UPQ."
+)
+
+# --------------------------------------------------------------------------
+# Puerta de entrada: deteccion de preguntas fuera de tema
+# --------------------------------------------------------------------------
+INTENCION_RECHAZO = "fuera_de_tema"     # clase de rechazo del clasificador
+UMBRAL_RECHAZO_POR_DEFECTO = 0.35        # inicio de la zona dudosa (si el modelo no trae umbral_rechazo_)
+UMBRAL_RECHAZO_ALTO_POR_DEFECTO = 0.65   # inicio de la zona alta (si el modelo no trae umbral_rechazo_alto_)
+
+# Reglas explicitas (sobre el texto ya limpio) para huecos que el modelo no cubre bien,
+# porque comparten palabras muy fuertes con temas reales ("becas de la UNAM", "¿qué hora es?").
+OTRAS_INSTITUCIONES = re.compile(
+    r"\b(unam|ipn|politecnico nacional|uaq|autonoma de queretaro|uteq|tecnologica de queretaro|"
+    r"tec de monterrey|tecnologico de monterrey|itesm|tec milenio|tecmilenio|anahuac|uvm|valle de mexico|"
+    r"upsrj|santa rosa jauregui|udg|universidad de guadalajara|conalep|cobaq|ibero|iberoamericana|"
+    r"la salle|unitec|cetis|cbtis)\b"
+)
+MENCION_UPQ = re.compile(r"\b(upq|politecnica de queretaro)\b")
+PREGUNTAS_RELOJ = re.compile(
+    r"^(y )?(que|q) hora (es|son|tienes)\b|^(y )?(que|q) (dia|fecha) es (hoy|manana)\b|^(y )?(que|q) dia es\s*$"
+)
+
+# Palabras con las que se pide ampliar ("dame mas detalles de...") y que no indican tema
+PALABRAS_PETICION = set(
+    "dame da dar me puedes puede podrias podria das mas detalles detalle informacion info explicame explica "
+    "explicar mejor cuentame cuenta contar dime decir sobre acerca de del la las el los lo eso esto ese esa un "
+    "una y e o que quiero quisiera saber necesito por favor porfa porfavor amplia ampliar profundiza profundizar "
+    "tienes tiene datos dato algo otra otro vez ok si no mi tu te le nos con en para es son hay ya bien ahora "
+    "sigue continua seguir poco mucho tema claro entendi entiendo quede quedo clara".split()
+)
+
+# Pedidos dañinos: nunca se responden, aunque compartan palabras con temas reales ("Facebook")
+PEDIDOS_DANINOS = re.compile(r"\b(hackea\w*|hackeo|hackear|piratea\w*|crackea\w*|robar|robo de|espiar|clonar)\b")
 
 
 # --------------------------------------------------------------------------
@@ -103,8 +160,8 @@ def limpiar_texto(texto: str) -> str:
 # --------------------------------------------------------------------------
 # Clasificador de intenciones
 # --------------------------------------------------------------------------
-def predecir(texto: str, modelo, vectorizador):
-    """Devuelve (intencion, confianza) para un texto."""
+def probabilidades(texto: str, modelo, vectorizador) -> dict:
+    """Probabilidad de cada clase (intenciones y, si existe, la clase de rechazo)."""
     x = vectorizador.transform([limpiar_texto(texto)])
 
     if hasattr(modelo, "predict_proba"):
@@ -116,9 +173,31 @@ def predecir(texto: str, modelo, vectorizador):
             puntajes = np.array([-puntajes[0], puntajes[0]])
         e = np.exp(puntajes - puntajes.max())
         probs = e / e.sum()
+    return {str(c): float(p) for c, p in zip(modelo.classes_, probs)}
 
-    idx = int(np.argmax(probs))
-    return str(modelo.classes_[idx]), float(probs[idx])
+
+def predecir(texto: str, modelo, vectorizador):
+    """Devuelve (clase, confianza) con la clase mas probable (puede ser 'fuera_de_tema')."""
+    probs = probabilidades(texto, modelo, vectorizador)
+    clase = max(probs, key=probs.get)
+    return clase, probs[clase]
+
+
+def clasificar(texto: str, modelo, vectorizador, excluir=()):
+    """Devuelve (intencion, confianza, prob_rechazo).
+
+    La intencion es la mas probable SIN contar la clase de rechazo (ni las de `excluir`).
+    Su confianza se normaliza entre las intenciones (como si la clase de rechazo no existiera),
+    para que el umbral de confianza tenga la misma escala con o sin esa clase.
+    prob_rechazo es la probabilidad de que la pregunta no se pueda responder con informacion de la UPQ.
+    """
+    probs = probabilidades(texto, modelo, vectorizador)
+    p_rechazo = probs.pop(INTENCION_RECHAZO, 0.0)
+    for c in excluir:
+        probs.pop(c, None)
+    intencion = max(probs, key=probs.get)
+    total = sum(probs.values()) or 1.0
+    return intencion, probs[intencion] / total, p_rechazo
 
 
 # --------------------------------------------------------------------------
@@ -155,6 +234,12 @@ class Chatbot:
         corpus = pd.read_csv(data_dir / "corpus_upq.csv")
         self.respuestas = corpus.groupby("intencion")["respuesta"].first().to_dict()
 
+        # Vocabulario conocido: palabras del corpus y de los documentos oficiales
+        textos = list(corpus["texto"]) + list(corpus["respuesta"].dropna()) + [
+            f"{f['titulo']} {f.get('palabras_clave', '')} {f['texto']}" for f in self.buscador["fragmentos"]
+        ]
+        self.vocabulario = {p for t in textos for p in limpiar_texto(t).split()}
+
         fuentes = pd.read_csv(data_dir / "fuentes_intenciones.csv").fillna("")
         self.fuentes = {
             f.intencion: {"titulo": f.fuente_titulo, "url": f.fuente_url}
@@ -163,6 +248,8 @@ class Chatbot:
 
         self.umbral = float(getattr(self.modelo, "umbral_recomendado_", UMBRAL_POR_DEFECTO))
         self.umbral_busqueda = float(self.buscador.get("umbral", UMBRAL_BUSQUEDA_POR_DEFECTO))
+        self.umbral_rechazo = float(getattr(self.modelo, "umbral_rechazo_", UMBRAL_RECHAZO_POR_DEFECTO))
+        self.umbral_rechazo_alto = float(getattr(self.modelo, "umbral_rechazo_alto_", UMBRAL_RECHAZO_ALTO_POR_DEFECTO))
         self.algoritmo = getattr(self.modelo, "nombre_algoritmo_", type(self.modelo).__name__)
 
     # ------------------------------------------------------------------
@@ -176,13 +263,39 @@ class Chatbot:
         """
         umbral = self.umbral if umbral is None else umbral
         ctx = _validar_contexto(contexto)
-        intencion, confianza = predecir(texto, self.modelo, self.vectorizador)
+        intencion, confianza, p_rechazo = clasificar(texto, self.modelo, self.vectorizador)
 
-        # A) "Dame mas detalles": se amplia el tema anterior con la base de conocimiento
-        if intencion == INTENCION_DETALLES and confianza >= umbral and ctx["pregunta"]:
-            r = self._detalles(ctx, confianza)
-            r["contexto"] = _actualizar_contexto(ctx, r, ctx["pregunta"])
-            return r
+        # 0) Puerta de entrada: si la pregunta no es de la UPQ, se dice que no se tiene esa
+        #    informacion y la memoria no cambia (no se "pega" al tema anterior).
+        motivo = self._motivo_fuera_de_tema(texto, confianza, p_rechazo, ctx)
+        if motivo:
+            return {
+                "intencion": intencion, "confianza": round(confianza, 4), "rechazo": round(p_rechazo, 4),
+                "tipo": "fuera_de_tema", "respuesta": motivo, "fuentes": [], "relacionados": [],
+                "contexto": ctx,
+            }
+
+        # A) "Dame mas detalles"
+        if intencion == INTENCION_DETALLES and confianza >= umbral:
+            # A1) "dame mas detalles DE LAS BECAS": si la peticion trae su propio tema,
+            #     se responde ese tema (no el anterior).
+            tema = self._tema_en_peticion(texto, umbral)
+            if tema == "":                       # trae un tema, pero ajeno a la UPQ
+                return {
+                    "intencion": intencion, "confianza": round(confianza, 4), "rechazo": round(p_rechazo, 4),
+                    "tipo": "fuera_de_tema", "respuesta": MENSAJE_FUERA_DE_TEMA, "fuentes": [], "relacionados": [],
+                    "contexto": ctx,
+                }
+            if tema:
+                texto, intencion = tema, None   # se continua como pregunta nueva con el tema
+            # A2) Sin tema propio: se amplia el tema anterior con la base de conocimiento
+            elif ctx["pregunta"]:
+                r = self._detalles(ctx, confianza)
+                r["rechazo"] = round(p_rechazo, 4)
+                r["contexto"] = _actualizar_contexto(ctx, r, ctx["pregunta"])
+                return r
+        if intencion is None:
+            intencion, confianza, _ = clasificar(texto, self.modelo, self.vectorizador)
 
         # B) Preguntas de seguimiento: se interpretan junto con la pregunta anterior
         texto_efectivo, uso_contexto = texto, False
@@ -206,21 +319,92 @@ class Chatbot:
                     r["contexto"] = _actualizar_contexto(ctx, r, combinado)
                     return r
 
-            # B2) Frase de seguimiento o muy corta que SOLA no alcanza el umbral
+            # B2) "¿y las fotos?": un documento del tema anterior que responda la frase nueva
+            palabras = limpiar_texto(texto).split()
+            if ctx["temas"] and (seguimiento or len(palabras) <= 3):
+                del_tema = [
+                    f for f in buscar(texto, self.buscador, k=len(self.buscador["fragmentos"]))
+                    if f["tema"] in ctx["temas"] and f["similitud"] >= self.umbral_busqueda
+                ]
+                if del_tema and (confianza < umbral or intencion == ctx["intencion"]):
+                    r = self._respuesta_fragmento(del_tema, intencion, confianza)
+                    r["rechazo"] = round(p_rechazo, 4)
+                    r["uso_contexto"] = True
+                    r["contexto"] = _actualizar_contexto(ctx, r, combinado)
+                    return r
+
+            # B3) Frase de seguimiento o muy corta que SOLA no alcanza el umbral
             #     (sin contexto no se podria responder): se prueba junto con la pregunta
             #     anterior y se usa solo si asi se entiende como el mismo tema.
             #     Si la frase sola ya se entiende, se respeta: es un tema nuevo.
-            palabras = limpiar_texto(texto).split()
             if confianza < umbral and (seguimiento or len(palabras) <= 3):
-                intencion_comb, confianza_comb = predecir(combinado, self.modelo, self.vectorizador)
+                intencion_comb, confianza_comb, _ = clasificar(combinado, self.modelo, self.vectorizador)
                 if intencion_comb == ctx["intencion"] and confianza_comb >= umbral:
                     texto_efectivo, uso_contexto = combinado, True
 
         r = self._responder_simple(texto_efectivo, umbral)
+        r["rechazo"] = round(p_rechazo, 4)
         if uso_contexto:
             r["uso_contexto"] = True
         r["contexto"] = _actualizar_contexto(ctx, r, texto_efectivo)
         return r
+
+    # ------------------------------------------------------------------
+    # Puerta de entrada y peticiones con tema
+    # ------------------------------------------------------------------
+    def _motivo_fuera_de_tema(self, texto: str, confianza: float, p_rechazo: float, ctx: dict) -> str | None:
+        """Mensaje si no se puede responder con informacion de la UPQ; None si se puede.
+
+        Zonas segun la probabilidad de la clase de rechazo:
+          - alta  (>= umbral_rechazo_alto): se rechaza, salvo un documento oficial muy parecido
+            (p. ej. "perdi mi credencial").
+          - dudosa (>= umbral_rechazo): se responde solo si hay evidencia: intencion muy segura,
+            documento muy parecido, o un seguimiento con documento del tema anterior ("¿y las fotos?").
+          - baja: flujo normal.
+        """
+        limpio = limpiar_texto(texto)
+        if not limpio:                                     # vacio o solo signos ("???")
+            return MENSAJE_FUERA_DE_TEMA
+        if OTRAS_INSTITUCIONES.search(limpio) and not MENCION_UPQ.search(limpio):
+            return MENSAJE_OTRA_INSTITUCION
+        if PREGUNTAS_RELOJ.search(limpio) or PEDIDOS_DANINOS.search(limpio):
+            return MENSAJE_FUERA_DE_TEMA
+        if p_rechazo < self.umbral_rechazo:
+            return None
+
+        resultados = buscar(texto, self.buscador, k=len(self.buscador["fragmentos"]))
+        documento_fuerte = resultados[0]["similitud"] >= FACTOR_FRAGMENTO_FUERTE * self.umbral_busqueda
+        if p_rechazo >= self.umbral_rechazo_alto:
+            return None if documento_fuerte else MENSAJE_FUERA_DE_TEMA
+
+        # Zona dudosa: hace falta evidencia para responder.
+        # Una palabra que no aparece en ningun lado (corpus ni documentos), como "wifi",
+        # indica que se pregunta por algo de lo que no hay informacion oficial.
+        if any(len(p) >= 4 and p not in self.vocabulario for p in limpio.split()):
+            return MENSAJE_FUERA_DE_TEMA
+        if documento_fuerte or confianza >= CONFIANZA_DUDOSA:
+            return None
+        if ctx["pregunta"] and ctx["temas"] and (es_seguimiento(texto) or len(limpio.split()) <= 3):
+            del_tema = [f for f in resultados if f["tema"] in ctx["temas"] and f["similitud"] >= self.umbral_busqueda]
+            if del_tema:
+                return None
+        return MENSAJE_FUERA_DE_TEMA
+
+    def _tema_en_peticion(self, texto: str, umbral: float) -> str | None:
+        """En "dame mas detalles de las becas" devuelve "becas".
+
+        None si la peticion no trae tema ("dame mas detalles"); "" si trae un tema ajeno
+        a la UPQ ("dame mas detalles de la segunda guerra mundial").
+        """
+        resto = " ".join(p for p in limpiar_texto(texto).split() if p not in PALABRAS_PETICION)
+        if not resto or max(len(p) for p in resto.split()) < 4:   # solo relleno: no trae tema
+            return None
+        intencion, confianza, p_rechazo = clasificar(resto, self.modelo, self.vectorizador)
+        if p_rechazo >= self.umbral_rechazo and confianza < CONFIANZA_DUDOSA:
+            return ""
+        if intencion not in INTENCIONES_CONVERSACION and confianza >= umbral:
+            return resto
+        return None
 
     def _detalles(self, ctx: dict, confianza: float) -> dict:
         """Siguiente fragmento del tema anterior que aun no se mostro (uno por peticion).
@@ -269,7 +453,7 @@ class Chatbot:
     # Respuesta a una sola pregunta (sin memoria)
     # ------------------------------------------------------------------
     def _responder_simple(self, texto: str, umbral: float) -> dict:
-        intencion, confianza = predecir(texto, self.modelo, self.vectorizador)
+        intencion, confianza, _ = clasificar(texto, self.modelo, self.vectorizador)
         resultados = buscar(texto, self.buscador, k=3)
         relevantes = [r for r in resultados if r["similitud"] >= self.umbral_busqueda]
 

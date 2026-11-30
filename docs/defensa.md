@@ -9,9 +9,9 @@ Material para preparar la revisión presencial (3 y 4 de diciembre). La defensa 
 | Tiempo | Quién | Qué decir y mostrar |
 |---|---|---|
 | 0:00 – 1:00 | Integrante A | **Problema y objetivo.** Los alumnos preguntan lo mismo una y otra vez (costos, transporte, titulación) y la información está dispersa en PDFs de upq.mx. Hicimos un chatbot que clasifica la pregunta con aprendizaje supervisado y responde con información oficial, todo local. |
-| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 18 intenciones × 25 variantes = 450 frases, con respuesta oficial por intención. Base de conocimiento de 60 fragmentos de 23 documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
+| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 18 intenciones × 25 variantes = 450 frases, con respuesta oficial por intención, más 215 preguntas fuera de tema para la clase de rechazo. Base de conocimiento de 60 fragmentos de 23 documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
 | 2:30 – 4:30 | Integrante B | **Modelo.** Limpieza → split 80/20 estratificado → TF-IDF de caracteres → 4 algoritmos con GridSearchCV. Mostrar la tabla de resultados y la gráfica de hiperparámetros (sección 5). |
-| 4:30 – 6:00 | Integrante C | **Evaluación y elección.** Matrices de confusión, análisis de errores, por qué SVM (sección 6 y 7). Umbral de confianza (sección 7.1). |
+| 4:30 – 6:00 | Integrante C | **Evaluación y elección.** Matrices de confusión, análisis de errores, por qué SVM (sección 6 y 7). Umbral de confianza y zonas de rechazo (secciones 7.1 y 7.2). Auditoría de preguntas fuera de tema (sección 10). |
 | 6:00 – 8:00 | Integrante C | **Demo en vivo** (ver guion abajo). |
 
 ### Guion de la demo (en `python app.py`)
@@ -23,7 +23,8 @@ Activar antes **Ajustes → Mostrar detalles técnicos**, para que se vea la int
 3. **Búsqueda en documentos:** “¿Tienen maestrías?” → no hay intención de posgrado; el KNN encuentra el fragmento de posgrados.
 4. **Fallback:** “Recomiéndame una película” → “Sin coincidencias”.
 5. **Memoria de conversación:** “¿Qué necesito para titularme?” → “dame más detalles” (costo del trámite) → “¿y las fotos?” (documentos y fotografías). Luego, en una conversación nueva: “¿A qué hora pasa el camión?” → “¿y cuánto cuesta?” → 11.90 UMA del transporte, no de la reinscripción.
-6. **Umbral:** subir el umbral a 0.90 y repetir una pregunta para mostrar que el sistema prefiere no responder antes que equivocarse.
+6. **Preguntas fuera de tema:** “¿Qué hora es?”, “becas de la UNAM”, “¿Hay cafetería en la UPQ?” y, después de hablar del camión, “¿y el clima?” → todas responden **“no tengo esa información”**. Luego “dame más detalles de las becas” → responde becas (no el tema anterior).
+7. **Umbral:** subir el umbral a 0.90 y repetir una pregunta para mostrar que el sistema prefiere no responder antes que equivocarse.
 
 > Tener el servidor ya encendido antes de presentar: Gradio tarda unos 15 segundos en arrancar.
 
@@ -33,16 +34,18 @@ Activar antes **Ajustes → Mostrar detalles técnicos**, para que se vea la int
 
 | Dato | Valor |
 |---|---|
-| Intenciones / frases | 18 / 450 (25 por intención) |
-| Split | 80 % train (360) / 20 % test (90), estratificado, `random_state=42` |
+| Intenciones / frases | 18 / 450 (25 por intención) + 215 de `fuera_de_tema` = 665 |
+| Split | 80 % train (532) / 20 % test (133), estratificado, `random_state=42` |
 | TF-IDF | Fragmentos de caracteres de 2 a 5 letras (`char_wb`), `sublinear_tf=True` |
-| Palabras vs caracteres | F1 en validación cruzada: 0.72 con palabras vs 0.81 con caracteres |
-| Vocabulario TF-IDF | 4,487 términos (fragmentos) |
-| SVM lineal (elegido) | F1 CV **0.828 ± 0.040** · F1 test 0.765 · C = 10 |
-| Regresión logística | F1 CV 0.814 ± 0.026 · F1 test **0.777** · C = 3 |
-| Naive Bayes | F1 CV 0.760 · F1 test 0.730 · alpha = 0.3 |
-| KNN | F1 CV 0.721 · F1 test 0.709 · k = 5, ponderado por distancia |
-| Umbral de confianza | 0.35 |
+| Palabras vs caracteres | F1 en validación cruzada: 0.63 con palabras vs 0.71 con caracteres |
+| Vocabulario TF-IDF | 6,858 términos (fragmentos) |
+| SVM lineal (elegido) | F1 CV **0.749 ± 0.034** · F1 test 0.727 · C = 3 |
+| Regresión logística | F1 CV 0.740 ± 0.027 · F1 test **0.731** · C = 100 |
+| Naive Bayes | F1 CV 0.711 · F1 test 0.674 · alpha = 0.03 |
+| KNN | F1 CV 0.676 · F1 test 0.670 · k = 7, ponderado por distancia |
+| Umbral de confianza | 0.30 |
+| Zonas de rechazo (prob. de `fuera_de_tema`) | dudosa ≥ 0.40 · alta ≥ 0.65 |
+| Auditoría fuera de tema (sección 10) | 21/21 ajenas, 5/5 conversaciones tramposas, 4/4 UPQ sin información, 16/16 válidas respondidas |
 | Buscador (KNN coseno) | 60 fragmentos · top-1 88 %, top-3 100 % · umbral de similitud 0.17 |
 
 ---
@@ -91,7 +94,10 @@ Prueba varios valores del hiperparámetro de cada algoritmo (por ejemplo, C = 0.
 `LinearSVC` da puntajes, no probabilidades. La calibración ajusta una función sigmoide sobre esos puntajes (con validación cruzada interna de 3 particiones) para convertirlos en probabilidades entre 0 y 1. Sin eso no podríamos usar un umbral de confianza.
 
 ### Umbral de confianza y fallback
-Si la probabilidad de la intención predicha es menor a 0.35, no se da la respuesta de esa intención. El umbral se eligió en el notebook comparando la confianza de aciertos, errores y preguntas fuera de tema.
+Si la confianza de la intención predicha es menor a 0.30, no se da la respuesta de esa intención (se busca en documentos o se dice que no hay información). El umbral se eligió en el notebook comparando la confianza de aciertos y errores. La confianza se **normaliza** sin contar la clase de rechazo, para que el umbral tenga la misma escala.
+
+### Clase de rechazo y preguntas fuera de tema
+Un clasificador siempre elige una de sus clases; sin protección, “¿qué hora es?” se respondería como `horarios`. Por eso hay una clase más, `fuera_de_tema`, entrenada con 215 preguntas ajenas (aprendizaje supervisado; los asistentes comerciales la llaman *out of scope*). Su probabilidad define tres zonas: **baja** (< 0.40) → flujo normal; **dudosa** (0.40–0.65) → solo se responde con evidencia (intención muy segura, documento muy parecido o seguimiento del tema anterior); **alta** (≥ 0.65) → “no tengo esa información”, salvo un documento oficial muy parecido. Encima hay reglas explícitas: otras instituciones, hora o fecha actual, pedidos dañinos y palabras que no aparecen en ningún dato oficial.
 
 ### Búsqueda en documentos con KNN
 Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `KNeighborsClassifier` con distancia coseno encuentra el fragmento más cercano a la pregunta (eso es la “predicción”) y sus 2 siguientes vecinos se muestran como relacionados. **Distancia coseno = 1 − similitud coseno**; como los vectores TF-IDF están normalizados, la similitud coseno es el producto punto.
@@ -100,20 +106,26 @@ Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `K
 
 ## 4. Preguntas probables del profesor
 
-**¿Por qué eligieron SVM si la Regresión logística tuvo mejor F1 en test (0.777 vs 0.765)?**
-Fijamos el criterio antes de ver el test: el F1 en validación cruzada, donde gana el SVM (0.828 vs 0.814). La validación cruzada es más confiable: usa las 360 frases de entrenamiento en 5 particiones, mientras que el test tiene solo 5 frases por intención y un solo error mueve el F1 ~0.01 (la diferencia en test es de 1 error: 21 vs 20). Siendo honestos, los dos son prácticamente equivalentes y la Regresión logística sería igual de válida (incluso sus errores tienen menos confianza); cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`). Preferimos respetar el criterio para no “elegir mirando el test”.
+**¿Por qué eligieron SVM si la Regresión logística tuvo mejor F1 en test (0.731 vs 0.727)?**
+Fijamos el criterio antes de ver el test: el F1 en validación cruzada, donde gana el SVM (0.749 vs 0.740). La validación cruzada es más confiable: usa las 532 frases de entrenamiento en 5 particiones, mientras que en el test cada intención tiene solo 5 frases y un error mueve el F1 ~0.01 (la diferencia en test es de 2 errores: 37 vs 35 de 133). Siendo honestos, los dos son prácticamente equivalentes y la Regresión logística sería igual de válida (incluso sus errores tienen menos confianza); cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`). Preferimos respetar el criterio para no “elegir mirando el test”.
 
 **¿Por qué Naive Bayes y KNN salieron peor?**
 Naive Bayes supone que los términos son independientes; con fragmentos de caracteres eso es muy falso (`titu`, `titul` y `itul` siempre aparecen juntos), así que cuenta varias veces la misma evidencia. KNN depende de las frases más parecidas; con frases cortas y palabras genéricas como “la upq”, los vecinos lo arrastran a la intención equivocada.
 
 **¿Cómo saben que no hay sobreajuste?**
-La validación cruzada da 0.828 ± 0.040 y el test 0.765. El test es algo más bajo, pero con solo 5 frases por intención es una medición ruidosa (cada error vale ~0.01), y la diferencia se explica por frases difíciles concretas (“¿Cuánto cuesta el título?”, saludos muy cortos), no por un modelo que memorizó el entrenamiento. Si hubiera sobreajuste fuerte, el test se desplomaría frente a la validación cruzada.
+La validación cruzada da 0.749 ± 0.034 y el test 0.727: resultados muy parecidos. Si hubiera sobreajuste, el test se desplomaría frente a la validación cruzada.
+
+**¿Por qué bajó el F1 respecto a la versión anterior (0.828)?**
+Porque agregamos la clase `fuera_de_tema`, la más difícil: agrupa preguntas de cualquier tema ajeno. Fue un intercambio deliberado: preferimos que el asistente diga “no tengo esa información” antes que responder algo equivocado. La auditoría de la sección 10 muestra el resultado del sistema completo: rechaza todas las preguntas ajenas probadas sin dejar de responder las válidas.
 
 **¿Qué pasa si alguien pregunta algo que no está en el corpus?**
 Primero el clasificador da una confianza baja; luego el KNN busca en los documentos oficiales; si la similitud también es baja, el asistente responde “Sin coincidencias” y sugiere temas o upq.mx. Es la lógica de fallback.
 
-**¿Por qué el umbral es 0.35 y no 0.50?**
-Con 18 intenciones, una probabilidad de 0.35 ya es más de 6 veces el azar (1/18 ≈ 0.06). En el notebook se probaron umbrales de 0.05 a 0.95 y 0.35 fue el que mejor separó aciertos de errores y preguntas fuera de tema: deja pasar el 94 % de los aciertos de test.
+**¿Por qué el umbral de confianza es 0.30 y no 0.50?**
+Con 18 intenciones, una confianza de 0.30 ya es más de 5 veces el azar (1/18 ≈ 0.06). En el notebook se probaron umbrales de 0.05 a 0.95 y 0.30 fue el que mejor separó aciertos de errores: deja pasar el 96 % de los aciertos de test. Las preguntas ajenas no dependen de este umbral: las detiene la clase de rechazo.
+
+**¿Cómo saben que no responde cosas que no debe?**
+Con una auditoría (sección 10) de preguntas que no se usaron para entrenar: 21 ajenas (“¿Quién ganó el mundial?”, “¿Cuánto cuesta un iPhone?”, “¿qué hora es?”), 5 conversaciones tramposas (camión → “¿y el clima?”), 4 de la UPQ sin información (cafetería, wifi) y 16 válidas. Antes de los cambios se escapaban 10 de 25 ajenas y las 6 conversaciones; ahora todas reciben “no tengo esa información” y las 16 válidas se siguen respondiendo.
 
 **¿Cómo entiende “dame más detalles” si cada pregunta se clasifica sola?**
 “Dame más detalles” es una intención más del corpus (`mas_detalles`, 25 variantes), así que el clasificador la reconoce como cualquier otra. La interfaz guarda una memoria pequeña (pregunta anterior, tema y fragmentos ya mostrados) y cuando aparece esa intención el asistente busca con el KNN el siguiente fragmento del mismo tema que no había mostrado. Para seguimientos como “¿y cuánto cuesta?”, si la frase empieza con un conector y pregunta por un atributo (costo, fecha, horario…), se busca ese dato dentro del tema anterior. Está en la sección 9.4 del notebook.

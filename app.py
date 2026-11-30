@@ -4,7 +4,8 @@ Asistente UPQ - interfaz de chat en Gradio (interfaz oficial de la entrega).
 Este archivo SOLO:
   1. Carga el modelo ya entrenado (chatbot.py lee models/*.pkl).
   2. Recibe la pregunta del alumno.
-  3. Aplica la lógica de respuesta con fallback por umbral de confianza.
+  3. Aplica la lógica de respuesta con fallback: umbral de confianza y detección de
+     preguntas fuera de tema ("no tengo esa información").
   4. Devuelve la respuesta en una ventana de chat.
 
 El entrenamiento vive en notebooks/entrenamiento.ipynb. Todo corre local: no usa APIs externas.
@@ -41,7 +42,8 @@ except FileNotFoundError as e:
 ETIQUETAS = {
     "intencion": ("oficial", "✓ Respuesta oficial"),
     "busqueda": ("doc", "🔎 Encontrado en documentos oficiales"),
-    "fallback": ("fallback", "⚠ Sin coincidencias"),
+    "fallback": ("fallback", "⚠ Sin información"),
+    "fuera_de_tema": ("fallback", "🚫 Fuera de tema"),
     "detalles": ("doc", "📚 Más detalles del tema"),
 }
 
@@ -80,6 +82,8 @@ def texto_respuesta(d: dict, detalles: bool) -> str:
         tecnico = f"intención: {d['intencion']} · confianza: {d['confianza']:.0%}"
         if d.get("similitud") is not None:
             tecnico += f" · similitud: {d['similitud']:.2f}"
+        if d.get("rechazo") is not None:
+            tecnico += f" · fuera de tema: {d['rechazo']:.0%}"
         partes.append(f"`{tecnico}`")
     return "\n\n".join(partes)
 
