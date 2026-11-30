@@ -57,7 +57,7 @@
     { icono: "carreras", tag: "Carreras", texto: "¿Qué carreras ofrece la UPQ?" },
     { icono: "transporte", tag: "Transporte", texto: "¿A qué hora pasa la ruta de Pedro Escobedo?" },
     { icono: "costos", tag: "Costos", texto: "¿Cuánto cuesta la reinscripción?" },
-    { icono: "titulacion", tag: "Titulación", texto: "¿Qué necesito para titularme?" },
+    { icono: "titulacion", tag: "Si repruebas", texto: "Reprobé una materia, ¿qué hago?" },
     { icono: "tramites", tag: "Trámites", texto: "Perdí mi credencial, ¿qué hago?" },
     { icono: "calendario", tag: "Calendario", texto: "¿Cuándo son las vacaciones de invierno?" },
   ];

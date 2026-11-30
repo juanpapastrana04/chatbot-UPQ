@@ -51,7 +51,7 @@ SUGERENCIAS = [
     ("🎓", "¿Qué carreras ofrece la UPQ?"),
     ("🚌", "¿A qué hora pasa la ruta de Pedro Escobedo?"),
     ("💳", "¿Cuánto cuesta la reinscripción?"),
-    ("📜", "¿Qué necesito para titularme?"),
+    ("📝", "Reprobé una materia, ¿qué hago?"),
     ("🪪", "Perdí mi credencial, ¿qué hago?"),
     ("📅", "¿Cuándo son las vacaciones de invierno?"),
 ]

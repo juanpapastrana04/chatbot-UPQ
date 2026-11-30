@@ -71,7 +71,7 @@ VOCABULARIO_ATRIBUTO = {
 TEMAS_POR_INTENCION = {
     "carreras": ["carreras", "posgrado"],
     "admision": ["admision", "ubicacion"],
-    "costos": ["reinscripcion", "pagos"],
+    "costos": ["costos", "reinscripcion", "pagos"],
     "becas": ["calendario"],
     "ubicacion": ["ubicacion", "estacionamiento", "transporte"],
     "contacto": ["contacto", "vinculacion"],
@@ -81,14 +81,26 @@ TEMAS_POR_INTENCION = {
     "servicio_social": ["vinculacion"],
     "estadias": ["vinculacion"],
     "titulacion": ["titulacion"],
-    "tramites_constancias": ["tramites", "credencial", "pagos"],
+    "tramites_constancias": ["tramites"],
     "facturacion": ["facturacion"],
     "autoridades": ["autoridades"],
+    "reinscripcion": ["reinscripcion", "pagos"],
+    "recursamiento": ["reinscripcion"],
+    "etc": ["reinscripcion"],
+    "reprobar": ["reinscripcion"],
+    "bajas": ["tramites"],
+    "credencial": ["credencial"],
+    "pagos_sii": ["pagos"],
+    "cambio_carrera": ["tramites"],
+    "contrasenas": ["tramites"],
+    "posgrado": ["posgrado"],
+    "estacionamiento": ["estacionamiento"],
 }
 
 TEMAS_DISPONIBLES = (
-    "**carreras, admisión, costos, becas, ubicación, contacto, autoridades, horarios, calendario escolar, "
-    "transporte, servicio social, estadías, titulación, trámites y facturación**"
+    "**carreras, posgrado, admisión, costos, becas, reinscripción, recursamientos, ETC, qué hacer si repruebas, bajas, "
+    "credencial, pagos en el SII, contraseñas, cambio de carrera, ubicación, contacto, autoridades, horarios, calendario "
+    "escolar, transporte, estacionamiento, servicio social, estadías, titulación, trámites y facturación**"
 )
 
 # Pregunta de la UPQ, pero sin informacion en el corpus ni en los documentos
@@ -370,25 +382,32 @@ class Chatbot:
             return MENSAJE_OTRA_INSTITUCION
         if PREGUNTAS_RELOJ.search(limpio) or PEDIDOS_DANINOS.search(limpio):
             return MENSAJE_FUERA_DE_TEMA
+        resultados = buscar(texto, self.buscador, k=len(self.buscador["fragmentos"]))
+        # Ninguna palabra con contenido se conoce y ningun documento se parece ("jajaja", "asdfgh"):
+        # no hay de que responder, aunque el clasificador diga otra cosa por parecido de letras.
+        contenido = [p for p in limpio.split() if len(p) >= 4]
+        if contenido and all(p not in self.vocabulario for p in contenido) \
+                and resultados[0]["similitud"] < self.umbral_busqueda:
+            return MENSAJE_FUERA_DE_TEMA
         if p_rechazo < self.umbral_rechazo:
             return None
 
-        resultados = buscar(texto, self.buscador, k=len(self.buscador["fragmentos"]))
         documento_fuerte = resultados[0]["similitud"] >= FACTOR_FRAGMENTO_FUERTE * self.umbral_busqueda
+        # Seguimiento corto ("¿y las fotos?") con un documento del tema anterior que lo responde
+        seguimiento_con_documento = bool(
+            ctx["pregunta"] and ctx["temas"] and (es_seguimiento(texto) or len(limpio.split()) <= 3)
+            and any(f["tema"] in ctx["temas"] and f["similitud"] >= self.umbral_busqueda for f in resultados)
+        )
         if p_rechazo >= self.umbral_rechazo_alto:
-            return None if documento_fuerte else MENSAJE_FUERA_DE_TEMA
+            return None if documento_fuerte or seguimiento_con_documento else MENSAJE_FUERA_DE_TEMA
 
         # Zona dudosa: hace falta evidencia para responder.
         # Una palabra que no aparece en ningun lado (corpus ni documentos), como "wifi",
         # indica que se pregunta por algo de lo que no hay informacion oficial.
         if any(len(p) >= 4 and p not in self.vocabulario for p in limpio.split()):
             return MENSAJE_FUERA_DE_TEMA
-        if documento_fuerte or confianza >= CONFIANZA_DUDOSA:
+        if documento_fuerte or confianza >= CONFIANZA_DUDOSA or seguimiento_con_documento:
             return None
-        if ctx["pregunta"] and ctx["temas"] and (es_seguimiento(texto) or len(limpio.split()) <= 3):
-            del_tema = [f for f in resultados if f["tema"] in ctx["temas"] and f["similitud"] >= self.umbral_busqueda]
-            if del_tema:
-                return None
         return MENSAJE_FUERA_DE_TEMA
 
     def _tema_en_peticion(self, texto: str, umbral: float) -> str | None:

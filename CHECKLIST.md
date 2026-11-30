@@ -6,7 +6,7 @@
 ## Pasos (en orden)
 
 - [x] **Paso 1. Entorno:** entorno virtual + `requirements.txt`
-- [x] **Paso 2. Corpus (15%):** 18 intenciones x 25 variantes = 450 filas en `data/corpus_upq.csv` (incluye `mas_detalles` para la memoria de conversación y `autoridades`), con respuesta oficial de la UPQ. Además, base de conocimiento con 60 fragmentos oficiales y 215 preguntas fuera de tema (`data/fuera_de_tema.csv`) para la clase de rechazo. **Revisar en equipo** que las variantes y respuestas estén bien.
+- [x] **Paso 2. Corpus (15%):** 29 intenciones x 30 variantes = 870 filas en `data/corpus_upq.csv` (incluye reinscripción, recursamiento, ETC, reprobar, bajas, credencial, pagos, contraseñas, posgrado, estacionamiento, `mas_detalles` y `autoridades`), con respuesta oficial de la UPQ y costos del portal de transparencia. Además, base de conocimiento con 66 fragmentos oficiales y 221 preguntas fuera de tema (`data/fuera_de_tema.csv`) para la clase de rechazo. **Revisar en equipo** que las variantes y respuestas estén bien.
 - [x] **Paso 3. Notebook, carga y limpieza:** `notebooks/entrenamiento.ipynb`
 - [x] **Paso 4. TF-IDF:** fragmentos de caracteres (2-5), ajustado solo con train
 - [x] **Paso 5. Algoritmos (35%):** 4 algoritmos (SVM lineal, Regresión logística, Naive Bayes, KNN) con `GridSearchCV`, mismo split y misma evaluación
@@ -19,8 +19,8 @@
 
 ## Ideas para mejorar (opcional)
 
-- Agregar variantes que mencionen “upq” o “universidad” en todas las intenciones (principal fuente de error, ver sección 6.3 del notebook).
-- Más variantes para `costos`, la intención más débil.
+- Más variantes cortas de `saludo` y `despedida`, y frases que contrasten ETC con recursamiento (principales confusiones, ver sección 6.3 del notebook).
+- Conseguir el Reglamento de Estudios y el costo oficial de recursamiento/ETC (no están publicados en línea).
 - Que alguien ajeno escriba preguntas nuevas para evaluar el buscador sin sesgo (sección 9.1).
 
 ## Notas

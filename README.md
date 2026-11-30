@@ -1,10 +1,10 @@
 # Asistente UPQ: chatbot de servicios estudiantiles
 
-Chatbot que responde dudas de alumnos y aspirantes de la **Universidad Politécnica de Querétaro**: carreras, admisión, costos, becas, transporte, trámites, titulación y más.
+Chatbot que responde dudas de alumnos y aspirantes de la **Universidad Politécnica de Querétaro**: carreras, admisión, costos oficiales de cada trámite, becas, reinscripción, recursamientos, ETC, qué hacer si repruebas, bajas, credencial, transporte, titulación y más.
 
 Combina dos modelos de **aprendizaje supervisado** con scikit-learn:
 
-1. **Clasificador de intenciones** (TF-IDF + SVM lineal, elegido entre 4 algoritmos): reconoce el tema de la pregunta (18 intenciones) y da la respuesta oficial de ese tema.
+1. **Clasificador de intenciones** (TF-IDF + Regresión logística, elegida entre 4 algoritmos): reconoce el tema de la pregunta (29 intenciones) y da la respuesta oficial de ese tema.
 2. **Búsqueda en documentos oficiales** (TF-IDF + KNN con distancia coseno): si la pregunta es más específica, encuentra el fragmento más parecido en una base de conocimiento construida con 23 documentos oficiales de la UPQ.
 
 Si la pregunta no tiene que ver con la UPQ, o no hay información oficial para responderla, el asistente lo dice claramente: **“no tengo esa información”** (una clase de rechazo `fuera_de_tema`, zonas de decisión y reglas explícitas; ver sección 5).
@@ -29,11 +29,11 @@ upq-chatbot/
 ├── data/
 │   ├── corpus_upq.csv            # corpus de intenciones: texto, intencion, respuesta
 │   ├── corpus_persona_*.csv      # partes del corpus de cada integrante
-│   ├── base_conocimiento.csv     # 60 fragmentos de documentos oficiales de la UPQ
+│   ├── base_conocimiento.csv     # 66 fragmentos de documentos oficiales de la UPQ
 │   ├── fuentes_intenciones.csv   # documento oficial de cada intención
-│   └── fuera_de_tema.csv         # 215 preguntas que NO se deben responder (clase de rechazo)
+│   └── fuera_de_tema.csv         # 221 preguntas que NO se deben responder (clase de rechazo)
 ├── models/
-│   ├── modelo.pkl                # clasificador elegido (SVM lineal calibrado)
+│   ├── modelo.pkl                # clasificador elegido (Regresión logística)
 │   ├── vectorizador.pkl          # TF-IDF del clasificador
 │   └── buscador.pkl              # TF-IDF + KNN de la base de conocimiento
 ├── notebooks/
@@ -91,7 +91,21 @@ CSV en UTF-8 con tres columnas:
 | `intencion` | Etiqueta en minúsculas, sin acentos, con guion bajo | `costos` |
 | `respuesta` | Respuesta oficial (la misma en todas las filas de esa intención) | `Las cuotas de la UPQ se fijan en UMA…` |
 
-**18 intenciones × 25 variantes = 450 frases:** `carreras`, `admision`, `costos`, `becas`, `ubicacion`, `contacto`, `horarios`, `calendario_escolar`, `transporte`, `servicio_social`, `estadias`, `titulacion`, `tramites_constancias`, `facturacion`, `autoridades`, `saludo`, `despedida` y `mas_detalles` (peticiones como “dame más detalles”, que usa la memoria de conversación).
+**29 intenciones × 30 variantes = 870 frases:**
+
+| Grupo | Intenciones |
+|---|---|
+| Ingreso y oferta | `carreras`, `posgrado`, `admision`, `costos`, `becas` |
+| Vida escolar | `reinscripcion`, `horarios`, `calendario_escolar`, `cambio_carrera`, `bajas` |
+| Si repruebas | `reprobar` (qué hacer, NC, alumno irregular), `recursamiento`, `etc` (Evaluación a Título de Competencia) |
+| Trámites y sistemas | `tramites_constancias`, `credencial`, `pagos_sii`, `contrasenas`, `facturacion` |
+| Campus | `ubicacion`, `contacto`, `autoridades`, `transporte`, `estacionamiento` |
+| Egreso | `servicio_social`, `estadias`, `titulacion` |
+| Conversación | `saludo`, `despedida`, `mas_detalles` (peticiones como “dame más detalles”, que usa la memoria de conversación) |
+
+**Costos oficiales** (portal de transparencia, 3er trimestre 2026): proceso de admisión $1,869 (por equivalencia $1,278), inscripción y reinscripción $5,279, reinscripción de posgrado $16,095, certificado parcial $833, constancia $97, kárdex / historial / boleta $129, reposición de credencial $208 y transporte $1,396.
+
+> **Lo que no está publicado:** el costo de un recursamiento o de un ETC no aparece en el portal de transparencia (el monto sale en la referencia que genera el SII), y el Reglamento de Estudios y el catálogo de ingresos no están disponibles en línea (sus ligas dan error 404). El asistente lo dice así y no inventa montos.
 
 Cada integrante tiene su archivo `data/corpus_persona_a.csv`, `_b` o `_c`. Para unirlos en el corpus final:
 
@@ -101,7 +115,7 @@ python -c "import pandas as pd, glob; pd.concat([pd.read_csv(f) for f in sorted(
 
 ### Base de conocimiento (`data/base_conocimiento.csv`)
 
-60 fragmentos cortos tomados de documentos oficiales: rutas y horarios de transporte, convocatorias de reinscripción, titulación y transporte, calendario escolar, preguntas frecuentes, facturación, estacionamiento, reposición de credencial, directorio, autoridades, carreras y posgrados.
+66 fragmentos cortos tomados de documentos oficiales: rutas y horarios de transporte, convocatorias de reinscripción (con recursamiento y ETC), titulación y transporte, costos oficiales de trámites, qué hacer si repruebas, admisión, certificado parcial, calendario escolar, preguntas frecuentes, facturación, estacionamiento, reposición de credencial, directorio, autoridades, carreras y posgrados.
 
 > **Profesores y directores de carrera:** el directorio oficial de transparencia registra a los 37 profesores de tiempo completo dentro de la Secretaría Académica, **sin indicar su carrera**, y no publica el nombre de cada director de programa educativo. Por eso el asistente da las autoridades que sí son públicas y, para cada carrera, la extensión de su dirección; no inventa nombres.
 
@@ -118,7 +132,7 @@ Todo se tomó de sitios oficiales de la UPQ (upq.mx y su portal de transparencia
 
 | Documento | Usado en |
 |---|---|
-| [Convocatoria de reinscripción SD2026](https://www.upq.mx/storage/pdfs/1786375800_Convocatoria%20Reinscripcio%CC%81n_%20SD2026.pdf) | costos, horarios, carreras, reinscripción |
+| [Convocatoria de reinscripción SD2026](https://www.upq.mx/storage/pdfs/1786375800_Convocatoria%20Reinscripcio%CC%81n_%20SD2026.pdf) | reinscripción, recursamiento, ETC, reprobar, horarios, carreras |
 | [Convocatoria de titulación oct. 2026](https://www.upq.mx/storage/pdfs/1791843421_UPQ-DSE-FO-001-CONVOCATORIA%20DE%20TITULACIO%CC%81N-LICENCIATURA%20-%20OCTUBRE%202026%20(1).pdf) | titulación, costos |
 | [Calendario escolar sep 2026 – ago 2027](https://www.upq.mx/storage/pdfs/1786047122_UPQ_Calendario%20Escolar_SEP26-AGO27_001.pdf) | calendario escolar, becas |
 | [Preguntas frecuentes](https://www.upq.mx/storage/pdfs/1722639662_07%20Preguntas%20frecuentes.pdf) | servicio social, trámites, pagos |
@@ -129,6 +143,7 @@ Todo se tomó de sitios oficiales de la UPQ (upq.mx y su portal de transparencia
 | [Estacionamiento](https://www.upq.mx/storage/pdfs/1722639268_01%20Estacionamiento.pdf) | base de conocimiento |
 | [Reposición de credencial](https://www.upq.mx/storage/pdfs/1769101732_UPQ_Reposicion%20de%20Credencial_2026.pdf) | base de conocimiento |
 | [Reactivar o liberar pagos](https://www.upq.mx/storage/pdfs/1769101746_UPQ_Reactivar%20o%20liberar%20pagos_2026.pdf) | base de conocimiento |
+| [Trámites y costos (Transparencia, Art. 66 fracc. XIX, 3er trimestre 2026)](https://transparencia.upq.mx/transparencia/) | costos, admisión, trámites, credencial |
 | [Directorio de servidores públicos (Transparencia, Art. 66 fracc. VII, 3er trimestre 2026)](https://transparencia.upq.mx/transparencia/) | autoridades (solo nombre, cargo y área; no se usan montos) |
 | [Ubicación](https://www.upq.mx/Institucion/Ubicacion/) · [Directorio](https://www.upq.mx/Institucion/Directorio/) · [Servicios Estudiantiles](https://www.upq.mx/ServiciosEstudiantiles/) | ubicación, contacto, admisión, estadías |
 | Páginas de las 7 carreras ([ejemplo: Mecatrónica](https://www.upq.mx/carreras/informes/ingenieria-mecatronica&1)) · [Posgrado](https://drive.google.com/file/d/1__1_A98VEf7azfqZCQueXAz1AvycX7et/view) | carreras, posgrado |
@@ -203,16 +218,18 @@ limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
       ▼
 PUERTA DE ENTRADA: ¿se puede responder con información de la UPQ?
    · reglas: otra institución, hora/fecha actual, pedidos dañinos, texto vacío ──► "no tengo esa información"
-   · prob. fuera de tema ≥ 0.65 (zona alta)   ──► "no tengo esa información" (salvo documento muy parecido)
-   · prob. fuera de tema ≥ 0.40 (zona dudosa) ──► solo con evidencia (intención ≥ 0.60, documento muy
+   · ninguna palabra conocida y ningún documento parecido ("jajaja") ──► "no tengo esa información"
+   · prob. fuera de tema ≥ 0.70 (zona alta)   ──► "no tengo esa información" (salvo documento muy parecido
+                                                   o seguimiento del tema anterior)
+   · prob. fuera de tema ≥ 0.20 (zona dudosa) ──► solo con evidencia (intención ≥ 0.60, documento muy
                                                    parecido o seguimiento del tema anterior); palabra
                                                    desconocida (p. ej. "wifi") ──► "no tengo esa información"
       │ pasa
       ▼
-¿confianza ≥ umbral (0.30)?
+¿confianza ≥ umbral (0.35)?
    sí ──► respuesta oficial de la intención + fragmentos relacionados del mismo tema
           (excepción: si la confianza < 0.60 y hay un fragmento muy parecido, gana el fragmento)
-   no ──► ¿similitud ≥ umbral de búsqueda (0.17)?
+   no ──► ¿similitud ≥ umbral de búsqueda (0.18)?
              sí ──► fragmento del documento oficial
              no ──► "no tengo esa información" (fallback)
 ```
@@ -226,9 +243,9 @@ PUERTA DE ENTRADA: ¿se puede responder con información de la UPQ?
 
 Un clasificador de intenciones **siempre** elige alguna de sus clases: sin protección, “¿qué hora es?” se respondería como `horarios` y “becas de la UNAM” como `becas`. Para que el asistente diga claramente **“no tengo esa información”**:
 
-1. **Clase de rechazo `fuera_de_tema`** (aprendizaje supervisado): se entrena con 215 preguntas en `data/fuera_de_tema.csv` (conocimiento general, tareas, entretenimiento, compras, otras universidades, política, salud, programación, frases sin sentido y preguntas de la UPQ sin información oficial). Es la técnica estándar de los asistentes conversacionales (*out of scope*).
-2. **Tres zonas de decisión** según su probabilidad (sección 7.2 del notebook): baja → flujo normal; dudosa (≥ 0.40) → solo se responde con evidencia; alta (≥ 0.65) → se rechaza, salvo que un documento oficial sea muy parecido (“perdí mi credencial”).
-3. **Reglas explícitas** para huecos que el modelo no cubre: otras instituciones (UNAM, IPN, UAQ, Tec…), la hora o fecha actual, pedidos dañinos (“hackear”) y palabras que no aparecen en ningún dato oficial (“wifi”).
+1. **Clase de rechazo `fuera_de_tema`** (aprendizaje supervisado): se entrena con 221 preguntas en `data/fuera_de_tema.csv` (conocimiento general, tareas, entretenimiento, compras, otras universidades, política, salud, programación, frases sin sentido y preguntas de la UPQ sin información oficial). Es la técnica estándar de los asistentes conversacionales (*out of scope*).
+2. **Tres zonas de decisión** según su probabilidad (sección 7.2 del notebook): baja → flujo normal; dudosa (≥ 0.20) → solo se responde con evidencia; alta (≥ 0.70) → se rechaza, salvo que un documento oficial sea muy parecido (“perdí mi credencial”) o sea un seguimiento que responde un documento del tema anterior (“¿y las fotos?”).
+3. **Reglas explícitas** para huecos que el modelo no cubre: otras instituciones (UNAM, IPN, UAQ, Tec…), la hora o fecha actual, pedidos dañinos (“hackear”), frases sin ninguna palabra conocida (“jajaja”) y palabras que no aparecen en ningún dato oficial (“wifi”).
 4. **La memoria no se usa ni cambia** cuando la pregunta es ajena: “¿y el clima?” después de hablar del camión ya no responde del transporte, y “dame más detalles de la segunda guerra mundial” no amplía el tema anterior.
 
 **Auditoría** (sección 10 del notebook, con preguntas que **no** se usaron para entrenar):
@@ -239,6 +256,7 @@ Un clasificador de intenciones **siempre** elige alguna de sus clases: sin prote
 | Conversaciones tramposas (camión → “¿y cuánto cuesta un iPhone?”) | **5/5** |
 | Preguntas de la UPQ sin información oficial (cafetería, alberca, wifi…) | **4/4** |
 | Preguntas válidas de la UPQ (para comprobar que no se rechaza de más) | **16/16** se responden |
+| Preguntas de alumno redactadas de otra forma (“¿Cómo hago para volver a llevar una materia?”, “si saqué NC en física, ¿qué sigue?”, “¿Cuánto vale una constancia?”…) | **20/20** llegan a la intención correcta |
 
 ### Memoria de conversación
 
@@ -254,20 +272,20 @@ La interfaz lo indica con “↪ Entendí que sigues hablando del tema anterior�
 
 ### Resultados
 
-**Clasificador:** 665 frases (450 de 18 intenciones + 215 de `fuera_de_tema`), test de 133 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
+**Clasificador:** 1,091 frases (870 de 29 intenciones + 221 de `fuera_de_tema`), test de 219 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
 
 | Modelo | Mejor hiperparámetro | F1 validación cruzada | Accuracy | Precisión (macro) | Recall (macro) | F1 test (macro) |
 |---|---|---|---|---|---|---|
-| **SVM lineal** (calibrado) | C = 3 | **0.749 ± 0.034** | 0.722 | 0.807 | 0.694 | 0.727 |
-| Regresión logística | C = 100 | 0.740 ± 0.027 | 0.737 | 0.825 | 0.687 | **0.731** |
-| Naive Bayes multinomial | alpha = 0.03 | 0.711 ± 0.025 | 0.707 | 0.701 | 0.692 | 0.674 |
-| KNN | k = 7, ponderado | 0.676 ± 0.053 | 0.654 | 0.687 | 0.693 | 0.670 |
+| **Regresión logística** | C = 100 | **0.814 ± 0.027** | 0.831 | 0.857 | 0.819 | 0.830 |
+| SVM lineal (calibrado) | C = 3 | 0.802 ± 0.034 | 0.831 | 0.847 | 0.828 | **0.832** |
+| Naive Bayes multinomial | alpha = 0.03 | 0.732 ± 0.044 | 0.699 | 0.698 | 0.715 | 0.692 |
+| KNN | k = 9, ponderado | 0.701 ± 0.024 | 0.689 | 0.713 | 0.738 | 0.703 |
 
-**Modelo elegido: SVM lineal.** Tiene el mejor F1 en validación cruzada (0.749), el criterio definido antes de ver el test. En test la Regresión logística queda apenas arriba (0.731 vs 0.727; 35 vs 37 errores de 133), pero cada intención tiene solo 5 frases de test y un error mueve el F1 ~0.01: la validación cruzada es más confiable. Los dos modelos son prácticamente equivalentes (el notebook lo discute). El F1 es menor que sin clase de rechazo (0.828) porque `fuera_de_tema` es la clase más difícil; a cambio, el sistema completo ya no responde lo que no debe (auditoría 100 %). El SVM maximiza el margen entre clases y se calibra con `CalibratedClassifierCV` para obtener probabilidades.
+**Modelo elegido: Regresión logística.** Tiene el mejor F1 en validación cruzada (0.814, y con menor desviación), el criterio definido antes de ver el test. En test queda prácticamente empatada con el SVM (0.830 vs 0.832; 37 errores cada uno de 219): cada intención tiene solo 6 frases de test y un error mueve el F1 ~0.01, así que la validación cruzada es más confiable. Además da probabilidades directamente, que es lo que usan el umbral y las zonas de rechazo.
 
-**Buscador (KNN):** con 24 preguntas de prueba, el fragmento correcto sale primero en el 88 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.17, el 90 % de las preguntas fuera de tema van al fallback.
+**Buscador (KNN):** con 24 preguntas de prueba, el fragmento correcto sale primero en el 92 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.18, el 90 % de las preguntas fuera de tema van al fallback.
 
-**Principal fuente de error del clasificador:** la frontera con `fuera_de_tema` (preguntas ajenas parecidas a `contacto` o `tramites_constancias`, y frases cortas de la UPQ marcadas como ajenas). Por eso la decisión final no usa la predicción sola: combina zonas, documentos y reglas. El análisis completo está en las secciones 6.3, 7.2 y 10 del notebook.
+**Principales fuentes de error del clasificador:** despedidas cortas (“cuídate”, “muy amable”) marcadas como `fuera_de_tema`, preguntas ajenas parecidas a `horarios` o `saludo`, y temas que de verdad se mezclan: `etc` ↔ `recursamiento`, `carreras` ↔ `cambio_carrera`, `costos` ↔ `tramites_constancias`. Por eso la decisión final no usa la predicción sola: combina zonas, documentos y reglas. El análisis completo está en las secciones 6.3, 7.2 y 10 del notebook.
 
 ---
 
