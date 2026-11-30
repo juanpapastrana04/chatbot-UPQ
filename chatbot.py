@@ -315,6 +315,7 @@ class Chatbot:
                 ]
                 if candidatos:
                     r = self._respuesta_fragmento(candidatos, intencion, confianza)
+                    r["rechazo"] = round(p_rechazo, 4)
                     r["uso_contexto"] = True
                     r["contexto"] = _actualizar_contexto(ctx, r, combinado)
                     return r
