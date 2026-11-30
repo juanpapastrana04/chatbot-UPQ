@@ -76,12 +76,13 @@ TEMAS_POR_INTENCION = {
     "titulacion": ["titulacion"],
     "tramites_constancias": ["tramites", "credencial", "pagos"],
     "facturacion": ["facturacion"],
+    "autoridades": ["autoridades"],
 }
 
 MENSAJE_FALLBACK = (
     "Perdón, no encontré información sobre eso. Puedo ayudarte con **carreras, admisión, costos, becas, "
-    "ubicación, contacto, horarios, calendario escolar, transporte, servicio social, estadías, titulación, "
-    "trámites y facturación**. ¿Podrías reformular tu pregunta? También puedes consultar https://www.upq.mx "
+    "ubicación, contacto, autoridades, horarios, calendario escolar, transporte, servicio social, estadías, "
+    "titulación, trámites y facturación**. ¿Podrías reformular tu pregunta? También puedes consultar https://www.upq.mx "
     "o llamar al 442 101 9000."
 )
 
@@ -205,12 +206,14 @@ class Chatbot:
                     r["contexto"] = _actualizar_contexto(ctx, r, combinado)
                     return r
 
-            # B2) Frase de seguimiento o muy corta en la que el clasificador duda:
-            #     se usa la interpretación (sola o combinada) que dé más confianza.
+            # B2) Frase de seguimiento o muy corta que SOLA no alcanza el umbral
+            #     (sin contexto no se podria responder): se prueba junto con la pregunta
+            #     anterior y se usa solo si asi se entiende como el mismo tema.
+            #     Si la frase sola ya se entiende, se respeta: es un tema nuevo.
             palabras = limpiar_texto(texto).split()
-            if confianza < CONFIANZA_DUDOSA and (seguimiento or len(palabras) <= 3):
-                _, confianza_combinada = predecir(combinado, self.modelo, self.vectorizador)
-                if confianza_combinada > confianza:
+            if confianza < umbral and (seguimiento or len(palabras) <= 3):
+                intencion_comb, confianza_comb = predecir(combinado, self.modelo, self.vectorizador)
+                if intencion_comb == ctx["intencion"] and confianza_comb >= umbral:
                     texto_efectivo, uso_contexto = combinado, True
 
         r = self._responder_simple(texto_efectivo, umbral)
@@ -280,8 +283,10 @@ class Chatbot:
         # 1) Intencion con confianza suficiente (salvo que dude y haya un fragmento muy especifico)
         if confianza >= umbral and intencion in self.respuestas and not (clasificador_duda and fragmento_fuerte):
             fuente = self.fuentes.get(intencion)
-            # Saludos, despedidas y "mas detalles" sin tema previo no llevan documentos
-            relacionados = [] if intencion in INTENCIONES_CONVERSACION else [_publico(r) for r in relevantes[:2]]
+            # Documentos relacionados: solo de los temas de esta intencion (asi "direccion de la
+            # universidad" no muestra, por ejemplo, la Rectoria). Saludos y despedidas no llevan.
+            temas = TEMAS_POR_INTENCION.get(intencion, [])
+            relacionados = [_publico(r) for r in relevantes if r["tema"] in temas][:2]
             # Si un fragmento es muy parecido a la pregunta, la interfaz lo muestra abierto
             for r in relacionados:
                 r["destacado"] = r["similitud"] >= FACTOR_FRAGMENTO_FUERTE * self.umbral_busqueda

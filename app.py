@@ -105,7 +105,7 @@ def responder(mensaje: str, historial: list, umbral: float, detalles: bool, cont
     y va mostrando la respuesta palabra por palabra."""
     mensaje = (mensaje or "").strip()
     if not mensaje:
-        yield "", historial, contexto
+        yield historial, contexto
         return
 
     historial = historial + [gr.ChatMessage(role="user", content=mensaje)]
@@ -118,14 +118,14 @@ def responder(mensaje: str, historial: list, umbral: float, detalles: bool, cont
     paso = max(1, len(palabras) // 40)
     for i in range(paso, len(palabras) + paso, paso):
         parcial = " ".join(palabras[:i])
-        yield "", historial + [gr.ChatMessage(role="assistant", content=parcial)], contexto
+        yield historial + [gr.ChatMessage(role="assistant", content=parcial)], contexto
         time.sleep(0.015)
 
     historial = historial + [gr.ChatMessage(role="assistant", content=completo)]
     extra = mensaje_relacionados(d)
     if extra:
         historial.append(extra)
-    yield "", historial, contexto
+    yield historial, contexto
 
 
 def usar_sugerencia(evento: gr.SelectData):
@@ -237,6 +237,7 @@ INFO_MODELO = "".join(
 with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True) as demo:
     gr.HTML(ENCABEZADO)
     memoria = gr.State(None)   # memoria de la conversación (tema anterior, fragmentos ya mostrados)
+    pendiente = gr.State("")   # pregunta enviada que se está respondiendo
 
     with gr.Sidebar(label="Ajustes", open=False, position="right"):
         gr.Markdown("### ⚙️ Ajustes")
@@ -274,10 +275,13 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         '<a href="https://www.upq.mx" target="_blank" rel="noopener">upq.mx</a>.</p>'
     )
 
-    entradas = [entrada, chat, umbral, detalles, memoria]
-    salidas = [entrada, chat, memoria]
-    entrada.submit(responder, entradas, salidas)
-    chat.example_select(usar_sugerencia, None, entrada).then(responder, entradas, salidas)
+    # 1) Al enviar, la pregunta se guarda y la caja se vacía al instante (sin cola),
+    #    así lo que el alumno escriba mientras llega la respuesta no se mezcla ni se borra.
+    # 2) Después se genera la respuesta.
+    entradas = [pendiente, chat, umbral, detalles, memoria]
+    salidas = [chat, memoria]
+    entrada.submit(lambda t: (t, ""), entrada, [pendiente, entrada], queue=False).then(responder, entradas, salidas)
+    chat.example_select(usar_sugerencia, None, pendiente, queue=False).then(responder, entradas, salidas)
     nueva.click(lambda: ([], "", None), None, [chat, entrada, memoria])
 
 

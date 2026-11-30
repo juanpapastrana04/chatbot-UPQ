@@ -9,7 +9,7 @@ Material para preparar la revisión presencial (3 y 4 de diciembre). La defensa 
 | Tiempo | Quién | Qué decir y mostrar |
 |---|---|---|
 | 0:00 – 1:00 | Integrante A | **Problema y objetivo.** Los alumnos preguntan lo mismo una y otra vez (costos, transporte, titulación) y la información está dispersa en PDFs de upq.mx. Hicimos un chatbot que clasifica la pregunta con aprendizaje supervisado y responde con información oficial, todo local. |
-| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 17 intenciones × 25 variantes = 425 frases, con respuesta oficial por intención. Base de conocimiento de 54 fragmentos de 22 documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
+| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 18 intenciones × 25 variantes = 450 frases, con respuesta oficial por intención. Base de conocimiento de 60 fragmentos de 23 documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
 | 2:30 – 4:30 | Integrante B | **Modelo.** Limpieza → split 80/20 estratificado → TF-IDF de caracteres → 4 algoritmos con GridSearchCV. Mostrar la tabla de resultados y la gráfica de hiperparámetros (sección 5). |
 | 4:30 – 6:00 | Integrante C | **Evaluación y elección.** Matrices de confusión, análisis de errores, por qué SVM (sección 6 y 7). Umbral de confianza (sección 7.1). |
 | 6:00 – 8:00 | Integrante C | **Demo en vivo** (ver guion abajo). |
@@ -33,17 +33,17 @@ Activar antes **Ajustes → Mostrar detalles técnicos**, para que se vea la int
 
 | Dato | Valor |
 |---|---|
-| Intenciones / frases | 17 / 425 (25 por intención) |
-| Split | 80 % train (340) / 20 % test (85), estratificado, `random_state=42` |
+| Intenciones / frases | 18 / 450 (25 por intención) |
+| Split | 80 % train (360) / 20 % test (90), estratificado, `random_state=42` |
 | TF-IDF | Fragmentos de caracteres de 2 a 5 letras (`char_wb`), `sublinear_tf=True` |
-| Palabras vs caracteres | F1 en validación cruzada: 0.69 con palabras vs 0.80 con caracteres |
-| Vocabulario TF-IDF | 4,439 términos (fragmentos) |
-| SVM lineal (elegido) | F1 CV **0.804 ± 0.091** · F1 test **0.809** · C = 10 |
-| Regresión logística | F1 CV 0.804 ± 0.073 · F1 test 0.806 · C = 3 |
-| Naive Bayes | F1 CV 0.752 · F1 test 0.784 · alpha = 1.0 |
-| KNN | F1 CV 0.724 · F1 test 0.751 · k = 9, ponderado por distancia |
+| Palabras vs caracteres | F1 en validación cruzada: 0.72 con palabras vs 0.81 con caracteres |
+| Vocabulario TF-IDF | 4,487 términos (fragmentos) |
+| SVM lineal (elegido) | F1 CV **0.828 ± 0.040** · F1 test 0.765 · C = 10 |
+| Regresión logística | F1 CV 0.814 ± 0.026 · F1 test **0.777** · C = 3 |
+| Naive Bayes | F1 CV 0.760 · F1 test 0.730 · alpha = 0.3 |
+| KNN | F1 CV 0.721 · F1 test 0.709 · k = 5, ponderado por distancia |
 | Umbral de confianza | 0.35 |
-| Buscador (KNN coseno) | 54 fragmentos · top-1 92 %, top-3 100 % · umbral de similitud 0.16 |
+| Buscador (KNN coseno) | 60 fragmentos · top-1 88 %, top-3 100 % · umbral de similitud 0.17 |
 
 ---
 
@@ -84,7 +84,7 @@ Prueba varios valores del hiperparámetro de cada algoritmo (por ejemplo, C = 0.
 - **Precisión** de una intención: de las veces que el modelo dijo “costos”, ¿cuántas era realmente costos?
 - **Recall** de una intención: de todas las frases que eran costos, ¿cuántas detectó?
 - **F1:** media armónica de precisión y recall; solo es alta si las dos lo son.
-- **F1 macro:** promedio del F1 de las 17 intenciones con el mismo peso, así ninguna intención se puede descuidar.
+- **F1 macro:** promedio del F1 de las 18 intenciones con el mismo peso, así ninguna intención se puede descuidar.
 - **Matriz de confusión:** filas = intención real, columnas = predicha. La diagonal son los aciertos; fuera de la diagonal se ve qué se confunde con qué (por ejemplo, `costos` → `ubicacion`).
 
 ### Calibración (`CalibratedClassifierCV`)
@@ -100,23 +100,29 @@ Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `K
 
 ## 4. Preguntas probables del profesor
 
-**¿Por qué eligieron SVM si empató con la Regresión logística?**
-Fijamos el criterio antes de ver el test: primero F1 en validación cruzada y, si hay empate, F1 en test. En validación cruzada empataron (0.804); en test ganó el SVM por muy poco (0.809 vs 0.806, los dos con 16 errores de 85). Siendo honestos, son prácticamente equivalentes: la Regresión logística es algo más estable (± 0.073 vs ± 0.091) y sus errores tienen menos confianza. Preferimos respetar el criterio para no “elegir mirando el test”; cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`).
+**¿Por qué eligieron SVM si la Regresión logística tuvo mejor F1 en test (0.777 vs 0.765)?**
+Fijamos el criterio antes de ver el test: el F1 en validación cruzada, donde gana el SVM (0.828 vs 0.814). La validación cruzada es más confiable: usa las 360 frases de entrenamiento en 5 particiones, mientras que el test tiene solo 5 frases por intención y un solo error mueve el F1 ~0.01 (la diferencia en test es de 1 error: 21 vs 20). Siendo honestos, los dos son prácticamente equivalentes y la Regresión logística sería igual de válida (incluso sus errores tienen menos confianza); cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`). Preferimos respetar el criterio para no “elegir mirando el test”.
 
 **¿Por qué Naive Bayes y KNN salieron peor?**
 Naive Bayes supone que los términos son independientes; con fragmentos de caracteres eso es muy falso (`titu`, `titul` y `itul` siempre aparecen juntos), así que cuenta varias veces la misma evidencia. KNN depende de las frases más parecidas; con frases cortas y palabras genéricas como “la upq”, los vecinos lo arrastran a la intención equivocada.
 
 **¿Cómo saben que no hay sobreajuste?**
-La validación cruzada (0.804) y el test (0.809) dan resultados muy parecidos. La desviación entre particiones (± 0.09) viene sobre todo de las intenciones de conversación (`saludo`, `despedida`, `mas_detalles`), con frases muy cortas que se confunden entre sí. Si hubiera sobreajuste, el test sería mucho peor que el entrenamiento y la validación cruzada.
+La validación cruzada da 0.828 ± 0.040 y el test 0.765. El test es algo más bajo, pero con solo 5 frases por intención es una medición ruidosa (cada error vale ~0.01), y la diferencia se explica por frases difíciles concretas (“¿Cuánto cuesta el título?”, saludos muy cortos), no por un modelo que memorizó el entrenamiento. Si hubiera sobreajuste fuerte, el test se desplomaría frente a la validación cruzada.
 
 **¿Qué pasa si alguien pregunta algo que no está en el corpus?**
 Primero el clasificador da una confianza baja; luego el KNN busca en los documentos oficiales; si la similitud también es baja, el asistente responde “Sin coincidencias” y sugiere temas o upq.mx. Es la lógica de fallback.
 
 **¿Por qué el umbral es 0.35 y no 0.50?**
-Con 17 intenciones, una probabilidad de 0.35 ya es casi 6 veces más que el azar (1/17 ≈ 0.06). En el notebook se probaron umbrales de 0.05 a 0.95 y 0.35 fue el que mejor separó aciertos de errores y preguntas fuera de tema: deja pasar el 100 % de los aciertos de test.
+Con 18 intenciones, una probabilidad de 0.35 ya es más de 6 veces el azar (1/18 ≈ 0.06). En el notebook se probaron umbrales de 0.05 a 0.95 y 0.35 fue el que mejor separó aciertos de errores y preguntas fuera de tema: deja pasar el 94 % de los aciertos de test.
 
 **¿Cómo entiende “dame más detalles” si cada pregunta se clasifica sola?**
 “Dame más detalles” es una intención más del corpus (`mas_detalles`, 25 variantes), así que el clasificador la reconoce como cualquier otra. La interfaz guarda una memoria pequeña (pregunta anterior, tema y fragmentos ya mostrados) y cuando aparece esa intención el asistente busca con el KNN el siguiente fragmento del mismo tema que no había mostrado. Para seguimientos como “¿y cuánto cuesta?”, si la frase empieza con un conector y pregunta por un atributo (costo, fecha, horario…), se busca ese dato dentro del tema anterior. Está en la sección 9.4 del notebook.
+
+**¿Por qué el asistente no dice qué profesores hay en cada carrera?**
+Porque esa información no es pública. El directorio oficial de transparencia (Art. 66, fracc. VII) registra a los 37 profesores de tiempo completo dentro de la Secretaría Académica, sin su carrera, y no publica el nombre de cada director de programa educativo. El asistente da las autoridades que sí son públicas (rectora, secretario académico, directores de división, jefaturas) y la extensión de cada dirección de carrera. Preferimos eso a inventar nombres. Del directorio solo usamos nombre, cargo y área, no los montos de sueldo.
+
+**¿Por qué antes respondía el tema anterior cuando cambiabas de pregunta?**
+Porque la regla de seguimiento juntaba cualquier frase corta y dudosa con la pregunta anterior. Ahora la pregunta anterior solo se usa si la frase nueva, sola, no alcanza el umbral y, combinada, se entiende como el mismo tema; si la frase se entiende sola, se respeta el tema nuevo.
 
 **¿La búsqueda en documentos es aprendizaje supervisado?**
 Sí: es un `KNeighborsClassifier`, uno de los algoritmos de la lista de la tarea. Cada fragmento es una clase etiquetada y el modelo asigna la pregunta a la clase del vecino más cercano.
