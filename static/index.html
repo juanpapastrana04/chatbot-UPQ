@@ -75,11 +75,10 @@
       <section class="chat" id="chat" aria-live="polite">
         <!-- Bienvenida -->
         <div class="welcome" id="bienvenida">
-          <div class="welcome__mark" aria-hidden="true">UPQ</div>
-          <h2 class="welcome__title"><span id="saludo">Hola</span>, ¿en qué te puedo ayudar?</h2>
-          <p class="welcome__sub">Pregúntame sobre carreras, costos, reinscripción, qué hacer si repruebas, trámites, transporte y más.
-            Cada respuesta lleva el sello del documento oficial de donde sale.</p>
-          <div class="cards" id="sugerencias"></div>
+          <h2 class="welcome__title">Ventanilla virtual de Servicios Estudiantiles</h2>
+          <p class="welcome__sub">Escribe tu duda como se la dirías a alguien de la ventanilla. Cada respuesta sale con su
+            número de folio y el sello del documento oficial que la respalda; si no hay información oficial, te lo digo.</p>
+          <div class="indice" id="sugerencias"></div>
         </div>
 
         <!-- Mensajes -->
@@ -94,9 +93,7 @@
         <form class="composer" id="formulario" autocomplete="off">
           <label for="entrada" class="sr-only">Escribe tu pregunta</label>
           <textarea id="entrada" rows="1" maxlength="500" placeholder="Escribe tu pregunta sobre la UPQ…"></textarea>
-          <button type="submit" class="send" id="btnEnviar" aria-label="Enviar" disabled>
-            <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </button>
+          <button type="submit" class="send" id="btnEnviar" disabled>Preguntar</button>
         </form>
         <p class="disclaimer">El asistente puede equivocarse. Verifica la información importante en
           <a href="https://www.upq.mx" target="_blank" rel="noopener">upq.mx</a>.</p>

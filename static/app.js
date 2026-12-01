@@ -54,13 +54,12 @@
   };
   const svg = (nombre) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS[nombre]}</svg>`;
 
+  // Índice de la ventanilla: preguntas frecuentes agrupadas por trámite (máx. 3 por grupo)
   const SUGERENCIAS = [
-    { icono: "carreras", tag: "Carreras", texto: "¿Qué carreras ofrece la UPQ?" },
-    { icono: "transporte", tag: "Transporte", texto: "¿A qué hora pasa la ruta de Pedro Escobedo?" },
-    { icono: "costos", tag: "Costos", texto: "¿Cuánto cuesta la reinscripción?" },
-    { icono: "titulacion", tag: "Si repruebas", texto: "Reprobé una materia, ¿qué hago?" },
-    { icono: "tramites", tag: "Trámites", texto: "Perdí mi credencial, ¿qué hago?" },
-    { icono: "calendario", tag: "Calendario", texto: "¿Cuándo son las vacaciones de invierno?" },
+    { grupo: "Si repruebas", preguntas: ["Reprobé una materia, ¿qué hago?", "¿Qué es el ETC?", "¿Cuánto cuesta recursar?"] },
+    { grupo: "Pagos y costos", preguntas: ["¿Cuánto cuesta la reinscripción?", "Ya pagué y no aparece mi pago", "¿Cuánto cuesta el kárdex?"] },
+    { grupo: "Trámites", preguntas: ["Perdí mi credencial, ¿qué hago?", "¿Cómo me doy de baja temporal?", "Quiero cambiarme de carrera"] },
+    { grupo: "Campus y calendario", preguntas: ["¿A qué hora pasa la ruta de Pedro Escobedo?", "¿Cuándo son las vacaciones de invierno?", "¿Qué carreras ofrece la UPQ?"] },
   ];
 
   // ---------------------------------------------------------------- Estado
@@ -75,7 +74,7 @@
 
   const dom = {
     app: $("#app"), chat: $("#chat"), mensajes: $("#mensajes"), bienvenida: $("#bienvenida"),
-    sugerencias: $("#sugerencias"), saludo: $("#saludo"), form: $("#formulario"), entrada: $("#entrada"),
+    sugerencias: $("#sugerencias"), form: $("#formulario"), entrada: $("#entrada"),
     enviar: $("#btnEnviar"), titulo: $("#tituloConversacion"), lista: $("#listaHistorial"),
     vacio: $("#historialVacio"), abajo: $("#btnAbajo"), topbar: document.querySelector(".topbar"),
     modal: $("#modalAjustes"), rango: $("#rangoUmbral"), valorUmbral: $("#valorUmbral"),
@@ -180,9 +179,10 @@
     dom.bienvenida.hidden = true;
     dom.titulo.textContent = c.titulo;
     dom.mensajes.replaceChildren();
+    let folio = 0;
     c.mensajes.forEach((m, i) => {
       if (m.rol === "user") dom.mensajes.append(burbujaUsuario(m.texto));
-      else dom.mensajes.append(mensajeAsistente(m.datos, { id: `${c.id}-${i}`, animar: false }).nodo);
+      else dom.mensajes.append(mensajeAsistente(m.datos, { id: `${c.id}-${i}`, animar: false, folio: ++folio, hora: m.hora }).nodo);
     });
     marcarUltimo();
     pintarHistorial();
@@ -223,7 +223,9 @@
   }
 
   /** Crea el mensaje del asistente. Devuelve { nodo, texto, extras } para poder animarlo. */
-  function mensajeAsistente(d, { id, animar }) {
+  const fmtHora = (ms) => new Date(ms || Date.now()).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+
+  function mensajeAsistente(d, { id, animar, folio = 1, hora }) {
     const texto = el("div", { class: "msg__text" });
     let html = "";
     if (d.uso_contexto) html += `<p class="context-note">Seguí con el tema anterior.</p>`;
@@ -271,10 +273,12 @@
       btnArriba, btnAbajo,
       estado.ajustes.detalles ? el("span", { class: "tech" }, detalleTecnico(d)) : null);
     const nodo = el("div", { class: `msg msg--bot msg--${d.tipo}` },
-      el("div", { class: "avatar", "aria-hidden": "true" }, "UPQ"),
       el("div", { class: "msg__body" },
         el("div", { class: "msg__sheet" },
-          el("div", { class: "msg__meta" }, el("span", { class: "msg__name" }, "Asistente UPQ")),
+          el("div", { class: "folio" },
+            el("span", { class: "folio__num" }, `Folio ${String(folio).padStart(3, "0")}`),
+            el("span", { class: "folio__area" }, "Servicios Estudiantiles · UPQ"),
+            el("time", { class: "folio__hora" }, fmtHora(hora))),
           texto, extras),
         acciones));
 
@@ -291,7 +295,6 @@
 
   function indicadorEscribiendo() {
     return el("div", { class: "msg msg--bot", id: "escribiendo" },
-      el("div", { class: "avatar", "aria-hidden": "true" }, "UPQ"),
       el("div", { class: "msg__body" },
         el("div", { class: "msg__sheet" },
           el("div", { class: "typing", "aria-label": "El asistente está escribiendo" }, el("i"), el("i"), el("i")))));
@@ -346,11 +349,13 @@
       escribiendo.remove();
       const idMsg = `${c.id}-${c.mensajes.length}`;
       c.contexto = datos.contexto;              // memoria para el siguiente turno
-      c.mensajes.push({ rol: "bot", datos });
+      const hora = Date.now();
+      c.mensajes.push({ rol: "bot", datos, hora });
+      const folio = c.mensajes.filter((x) => x.rol === "bot").length;
       c.actualizada = Date.now();
       guardarConversaciones();
 
-      const m = mensajeAsistente(datos, { id: idMsg, animar: true });
+      const m = mensajeAsistente(datos, { id: idMsg, animar: true, folio, hora });
       dom.mensajes.append(m.nodo);
       marcarUltimo();
       irAbajo();
@@ -366,8 +371,7 @@
       const reintentar = el("button", { class: "btn retry", html: `${svg("reintentar")} Reintentar`,
         onclick: () => { nodo.remove(); c.mensajes.pop(); dom.mensajes.lastElementChild?.remove(); enviar(texto); } });
       const nodo = el("div", { class: "msg msg--bot msg--error" },
-        el("div", { class: "avatar", "aria-hidden": "true" }, "UPQ"),
-        el("div", { class: "msg__body" },
+          el("div", { class: "msg__body" },
           el("div", { class: "msg__text" }, "No pude conectar con el servidor del asistente. ¿Sigue corriendo app_web.py?"),
           reintentar));
       dom.mensajes.append(nodo);
@@ -465,17 +469,12 @@
   }
 
   // ---------------------------------------------------------------- Inicio
-  function saludoPorHora() {
-    const h = new Date().getHours();
-    return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
-  }
-
   function pintarSugerencias() {
-    dom.sugerencias.replaceChildren(...SUGERENCIAS.map((s, i) =>
-      el("button", { class: "q", title: s.tag, onclick: () => enviar(s.texto) },
-        el("span", { class: "q__icon", html: svg(s.icono) }),
-        el("span", { class: "q__text" }, s.texto),
-        el("span", { class: "q__go", html: svg("flecha") }))));
+    dom.sugerencias.replaceChildren(...SUGERENCIAS.map((g) =>
+      el("section", { class: "indice__grupo" },
+        el("h3", { class: "indice__titulo" }, g.grupo),
+        el("ul", { class: "indice__lista" }, g.preguntas.map((p) =>
+          el("li", {}, el("button", { class: "q", onclick: () => enviar(p) }, p)))))));
   }
 
   async function cargarInfo() {
@@ -496,7 +495,6 @@
     }
   }
 
-  dom.saludo.textContent = saludoPorHora();
   aplicarTema();
   pintarSugerencias();
   pintarHistorial();

@@ -89,6 +89,17 @@ def texto_respuesta(d: dict, detalles: bool) -> str:
     return "\n\n".join(partes)
 
 
+def encabezado_folio(historial: list) -> str:
+    """Cada respuesta es un folio numerado de la ventanilla: "Folio 003 · Servicios Estudiantiles · 23:10"."""
+    def es_respuesta(m) -> bool:
+        rol = getattr(m, "role", None) or (m.get("role") if isinstance(m, dict) else None)
+        meta = getattr(m, "metadata", None) if not isinstance(m, dict) else m.get("metadata")
+        return rol == "assistant" and not (meta or {}).get("title")
+    numero = 1 + sum(es_respuesta(m) for m in historial)
+    return (f'<span class="upq-folio"><b>Folio {numero:03d}</b><span>Servicios Estudiantiles · UPQ</span>'
+            f'<time>{time.strftime("%H:%M")}</time></span>\n\n')
+
+
 def mensaje_relacionados(d: dict) -> gr.ChatMessage | None:
     """Fragmentos relacionados (no destacados) como sección desplegable, cerrada por defecto."""
     otros = [r for r in d["relacionados"] if not r.get("destacado")]
@@ -113,20 +124,21 @@ def responder(mensaje: str, historial: list, umbral: float, detalles: bool, cont
         yield historial, contexto
         return
 
+    folio = encabezado_folio(historial)
     historial = historial + [gr.ChatMessage(role="user", content=mensaje)]
     d = bot.responder(mensaje[:500], umbral=umbral, contexto=contexto)
     contexto = d["contexto"]
 
-    # Efecto de escritura: la respuesta aparece por partes
+    # Efecto de escritura: el folio aparece completo y el texto por partes
     completo = texto_respuesta(d, detalles)
     palabras = completo.split(" ")
     paso = max(1, len(palabras) // 40)
     for i in range(paso, len(palabras) + paso, paso):
         parcial = " ".join(palabras[:i])
-        yield historial + [gr.ChatMessage(role="assistant", content=parcial)], contexto
+        yield historial + [gr.ChatMessage(role="assistant", content=folio + parcial)], contexto
         time.sleep(0.015)
 
-    historial = historial + [gr.ChatMessage(role="assistant", content=completo)]
+    historial = historial + [gr.ChatMessage(role="assistant", content=folio + completo)]
     extra = mensaje_relacionados(d)
     if extra:
         historial.append(extra)
@@ -186,7 +198,7 @@ TEMA = gr.themes.Base(
 
 # "Folio oficial": banda azul UPQ arriba; cada respuesta es una hoja con el sello de su fuente.
 CSS = """
-:root { --upq-azul: #233a8a; --upq-rojo: #b3263a; --upq-tinta: #233a8a; --upq-ease: cubic-bezier(.23, 1, .32, 1); }
+:root { --upq-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Segoe UI", sans-serif; --upq-azul: #233a8a; --upq-rojo: #b3263a; --upq-tinta: #233a8a; --upq-ease: cubic-bezier(.23, 1, .32, 1); }
 .dark { --upq-tinta: #93a6f2; --upq-rojo: #f0788a; }
 .gradio-container { max-width: 1000px !important; margin: 0 auto !important; font-variant-numeric: tabular-nums; }
 footer { display: none !important; }
@@ -196,7 +208,7 @@ footer { display: none !important; }
 #upq-header { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 8px;
   background: var(--upq-azul); color: #fff; }
 .dark #upq-header { background: #18245a; }
-#upq-header h1 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; color: #fff; }
+#upq-header h1 { margin: 0; font-family: var(--upq-display); font-size: 1.35rem; font-weight: 600; color: #fff; }
 #upq-header p { margin: 2px 0 0; color: #c4cdf0; font-size: .88rem; }
 #upq-header .local { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: .8rem;
   color: #c4cdf0; white-space: nowrap; }
@@ -207,9 +219,28 @@ footer { display: none !important; }
 
 /* Hoja de la respuesta */
 #upq-chat { border-radius: 8px !important; }
-#upq-chat .bot { border: 1px solid var(--block-border-color) !important; border-radius: 6px !important;
-  box-shadow: 0 1px 2px rgba(18, 26, 56, .06) !important; }
-#upq-chat .user { border-radius: 14px 14px 4px 14px !important; }
+#upq-chat .bot { border: 1px solid var(--block-border-color) !important; border-radius: 3px !important;
+  box-shadow: 0 1px 2px rgba(18, 26, 56, .05), 0 4px 14px rgba(18, 26, 56, .05) !important; }
+/* La pregunta del alumno: nota con tinte azul, no burbuja de mensajería */
+#upq-chat .user { border-radius: 6px !important; background: var(--color-accent-soft) !important;
+  color: var(--body-text-color) !important; border: 0 !important; }
+#upq-chat .user * { color: var(--body-text-color) !important; }
+
+/* Encabezado de folio de cada respuesta */
+.upq-folio { display: flex !important; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 8px;
+  border-bottom: 1px solid var(--block-border-color); font-size: .8rem; color: var(--body-text-color-subdued); }
+.upq-folio b { font-family: var(--upq-display); font-weight: 600; font-size: .9rem; color: var(--upq-tinta); letter-spacing: .02em; }
+.upq-folio time { margin-left: auto; font-family: var(--upq-display); }
+
+/* Índice de preguntas frecuentes (ejemplos del chat) como lista de documento */
+#upq-chat .examples { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0 32px !important; max-width: 680px; margin: 0 auto !important; border-top: 2px solid var(--upq-tinta); }
+#upq-chat .examples button, #upq-chat .examples .example { background: none !important; border: 0 !important;
+  border-bottom: 1px solid var(--block-border-color) !important; border-radius: 0 !important; box-shadow: none !important;
+  padding: 10px 0 !important; text-align: left !important; justify-content: flex-start !important; min-height: 0 !important; }
+@media (hover: hover) and (pointer: fine) {
+  #upq-chat .examples button:hover { color: var(--upq-tinta) !important; text-decoration: underline; text-underline-offset: 3px; }
+}
 #upq-chat .bot blockquote { border-left: 0 !important; margin: 10px 0 !important; padding: 10px 14px !important;
   background: var(--color-accent-soft); border-radius: 4px; }
 
@@ -225,9 +256,8 @@ footer { display: none !important; }
 @keyframes upq-sello { from { opacity: 0; transform: rotate(-3deg) scale(1.06); } to { opacity: 1; transform: rotate(-1deg) scale(1); } }
 
 /* Bienvenida */
-.upq-welcome { padding: 8px 12px; max-width: 620px; margin: 0 auto; }
-.upq-welcome .upq-marca { width: 48px; height: 48px; font-size: 14px; }
-.upq-welcome h2 { margin: 18px 0 8px; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; }
+.upq-welcome { padding: 8px 0 18px; max-width: 680px; margin: 0 auto; }
+.upq-welcome h2 { margin: 0 0 10px; font-family: var(--upq-display); font-size: 1.85rem; font-weight: 600; line-height: 1.15; }
 .upq-welcome p { color: var(--body-text-color-subdued); margin: 0; }
 .upq-foot { text-align: center; font-size: .8rem; color: var(--body-text-color-subdued); }
 
@@ -235,6 +265,9 @@ footer { display: none !important; }
 button { transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--upq-ease) !important; }
 button:active { transform: scale(.97); }
 #upq-nueva { white-space: nowrap; }
+.submit-button { background: var(--upq-azul) !important; color: #fff !important; border-radius: 4px !important;
+  font-family: var(--upq-display); font-weight: 600; padding: 0 16px !important; }
+.dark .submit-button { background: #93a6f2 !important; color: #0d1020 !important; }
 
 /* Panel de ajustes */
 #upq-info { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--block-border-color); }
@@ -255,10 +288,9 @@ button:active { transform: scale(.97); }
 
 BIENVENIDA = f"""
 <div class="upq-welcome">
-  <span class="upq-marca" aria-hidden="true">UPQ</span>
-  <h2>¿En qué te puedo ayudar?</h2>
-  <p>Pregúntame sobre carreras, costos, reinscripción, qué hacer si repruebas, trámites, transporte y más.
-     Cada respuesta lleva el sello del documento oficial de donde sale.</p>
+  <h2>Ventanilla virtual de Servicios Estudiantiles</h2>
+  <p>Escribe tu duda como se la dirías a alguien de la ventanilla. Cada respuesta sale con su número de folio
+     y el sello del documento oficial que la respalda; si no hay información oficial, te lo digo.</p>
 </div>
 """
 
@@ -306,7 +338,6 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
     chat = gr.Chatbot(
         elem_id="upq-chat",
         show_label=False,
-        avatar_images=(None, AVATAR),
         placeholder=BIENVENIDA,
         examples=[{"text": t} for t in SUGERENCIAS],
         buttons=["copy"],
@@ -319,7 +350,7 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         entrada = gr.Textbox(
             placeholder="Escribe tu pregunta sobre la UPQ…",
             show_label=False, container=False, scale=8, max_lines=6, max_length=500,
-            submit_btn=True, autofocus=True,
+            submit_btn="Preguntar", autofocus=True,
         )
         nueva = gr.Button("Nueva conversación", scale=0, min_width=190, variant="secondary", elem_id="upq-nueva")
 

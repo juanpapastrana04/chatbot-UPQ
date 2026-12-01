@@ -588,11 +588,13 @@ class Chatbot:
         primero lo que se respondio y despues lo demas del tema.
         """
         base = {"intencion": INTENCION_DETALLES, "confianza": round(confianza, 4)}
-        consulta = f"{ctx['pregunta']} {self.respuestas.get(ctx['intencion'], '')}"
+        respuesta_anterior = self.respuestas.get(ctx["intencion"], "")
+        consulta = f"{ctx['pregunta']} {respuesta_anterior}"
         todos = buscar(consulta, self.buscador, k=len(self.buscador["fragmentos"]))
         nuevos = [
             f for f in todos
             if f["titulo"] not in ctx["mostrados"]
+            and not repite_informacion(f["texto"], respuesta_anterior)   # no repetir lo ya dicho
             and (f["tema"] in ctx["temas"] if ctx["temas"] else f["similitud"] >= self.umbral_busqueda)
         ]
         if nuevos:
@@ -645,7 +647,10 @@ class Chatbot:
             # Documentos relacionados: solo de los temas de esta intencion (asi "direccion de la
             # universidad" no muestra, por ejemplo, la Rectoria). Saludos y despedidas no llevan.
             temas = TEMAS_POR_INTENCION.get(intencion, [])
-            relacionados = [_publico(r) for r in relevantes if r["tema"] in temas][:2]
+            relacionados = [
+                _publico(r) for r in relevantes
+                if r["tema"] in temas and not repite_informacion(r["texto"], self.respuestas[intencion])
+            ][:2]
             # Si un fragmento es muy parecido a la pregunta, la interfaz lo muestra abierto
             for r in relacionados:
                 r["destacado"] = r["similitud"] >= FACTOR_FRAGMENTO_FUERTE * self.umbral_busqueda
@@ -684,6 +689,16 @@ def atributo_por_palabras(texto: str) -> str | None:
         if patron.search(limpiar_texto(texto)):
             return atributo
     return None
+
+
+def repite_informacion(fragmento: str, respuesta: str, limite: float = 0.6) -> bool:
+    """¿El fragmento dice casi lo mismo que la respuesta ya dada? (coeficiente de solapamiento
+    de palabras con contenido). Evita que "dame mas informacion" repita el mismo texto."""
+    a = {p for p in normalizar_texto(fragmento).split() if len(p) >= 4 and p not in STOPWORDS}
+    b = {p for p in normalizar_texto(respuesta).split() if len(p) >= 4 and p not in STOPWORDS}
+    if not a or not b:
+        return False
+    return len(a & b) / min(len(a), len(b)) >= limite
 
 
 def es_seguimiento(texto: str) -> bool:
