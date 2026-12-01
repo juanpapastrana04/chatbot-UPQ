@@ -12,3 +12,7 @@ address = "127.0.0.1"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# Oculta las opciones de desarrollador (botón "Deploy", rerun, limpiar caché)
+toolbarMode = "viewer"
