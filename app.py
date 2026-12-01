@@ -364,7 +364,7 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         show_label=False,
         placeholder=BIENVENIDA,
         examples=[{"text": t} for t in SUGERENCIAS],
-        buttons=["copy"],
+        buttons=[],                      # sin iconos sueltos: la pagina se lee como texto
         layout="panel",
         scale=1,
         min_height=420,

@@ -276,6 +276,7 @@ a { color: var(--azul); text-decoration: none;
   max-height: 200px; padding: 10px 0; line-height: 1.5; font-size: 16.5px; caret-color: var(--azul);
 }
 .pregunta__campo textarea::placeholder { color: var(--tenue); }
+.pregunta__campo textarea:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pregunta__ayuda { margin: 10px 0 0; font-size: 13.5px; color: var(--tenue); display: flex; flex-wrap: wrap; gap: 4px 16px; }
 
 /* ==========================================================================
