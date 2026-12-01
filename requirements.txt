@@ -1,0 +1,10 @@
+# scikit-learn va fijo: los .pkl solo cargan bien con la misma versión con que se entrenaron
+scikit-learn==1.9.1
+pandas>=3.1
+numpy>=2.5
+matplotlib>=3.11
+seaborn>=0.13
+joblib>=1.6
+streamlit>=1.67
+jupyter>=1.1
+nbformat>=5.10

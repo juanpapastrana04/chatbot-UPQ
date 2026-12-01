@@ -1,0 +1,10 @@
+{
+  "responder": 0.49,
+  "confirmar": 0.21,
+  "similitud": 0.33,
+  "algoritmo": "SVM",
+  "f1_cv": 0.643,
+  "f1_prueba": 0.687,
+  "intenciones": 20,
+  "preguntas": 500
+}
