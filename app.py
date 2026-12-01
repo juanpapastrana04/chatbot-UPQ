@@ -24,7 +24,8 @@ import joblib
 import pandas as pd
 import streamlit as st
 
-from utilidades import MENSAJE_SIN_INFORMACION, analizar, cortesia, registrar_pendiente
+from utilidades import (CONTROL, DATOS_PERSONALES, MENSAJE_LIMITE, MENSAJE_SIN_INFORMACION, MENSAJE_VERIFICAR, analizar, cortesia,
+                        registrar_pendiente)
 
 RAIZ = Path(__file__).resolve().parent
 PENDIENTES = RAIZ / "data" / "preguntas_pendientes.csv"
@@ -66,10 +67,10 @@ def detalle(a: dict) -> str:
     return f"intención: {a['intencion']} · confianza: {a['confianza']:.0%} · similitud: {a['similitud']:.2f} · {a['motivo']}"
 
 
-def respuesta_oficial(a: dict) -> dict:
-    f = fuentes.get(a["intencion"], {})
-    return {"rol": "assistant", "texto": respuestas[a["intencion"]],
-            "fuente": (f.get("fuente_titulo"), f.get("fuente_url")), "detalle": detalle(a)}
+def respuesta_oficial(intencion: str, a: dict, prefijo: str = "") -> dict:
+    f = fuentes.get(intencion, {})
+    texto = f"{prefijo}\n\n{respuestas[intencion]}" if prefijo else respuestas[intencion]
+    return {"rol": "assistant", "texto": texto, "fuente": (f.get("fuente_titulo"), f.get("fuente_url")), "detalle": detalle(a)}
 
 
 def sin_informacion(pregunta: str, a: dict) -> dict:
@@ -84,22 +85,34 @@ def procesar(pregunta: str) -> None:
         st.session_state.mensajes.append({"rol": "assistant", "texto": texto_cortesia})
         return
     a = analizar(pregunta, modelo, vectorizador, referencias, umbrales)
+    mensajes = st.session_state.mensajes
     if a["accion"] == "responder":
-        st.session_state.mensajes.append(respuesta_oficial(a))
-    elif a["accion"] == "confirmar":
-        st.session_state.por_confirmar = {"pregunta": pregunta, "analisis": a}
+        mensajes.append(respuesta_oficial(a["intencion"], a))
+    elif a["accion"] == "verificar":          # la pregunta afirma algo: no se acepta, se da lo oficial
+        mensajes.append(respuesta_oficial(a["intencion"], a, prefijo=MENSAJE_VERIFICAR))
+    elif a["accion"] == "multiple":           # dos dudas en una pregunta: se responden las dos
+        for i in a["intenciones"]:
+            mensajes.append(respuesta_oficial(i, a, prefijo=f"**Sobre {fuentes[i]['tema']}:**"))
+    elif a["accion"] == "privado":            # datos personales o trámites: no hay acceso
+        mensajes.append(respuesta_oficial(DATOS_PERSONALES, a))
+    elif a["accion"] == "limite":             # intento de cambiar las reglas o pedir algo inventado/privado
+        mensajes.append({"rol": "assistant", "texto": MENSAJE_LIMITE, "detalle": detalle(a) if a.get("intencion") else None})
+        registrar_pendiente(PENDIENTES, pregunta, a)
+    elif a["accion"] in ("confirmar", "aclarar"):
+        st.session_state.por_confirmar = {"pregunta": pregunta, "analisis": a, "opciones": a["opciones"] or [a["intencion"]]}
     else:
-        st.session_state.mensajes.append(sin_informacion(pregunta, a))
+        mensajes.append(sin_informacion(pregunta, a))
 
 
-def confirmar(si: bool) -> None:
+def elegir(intencion: str | None) -> None:
+    """Respuesta del usuario a "¿Tu pregunta es sobre ...?" (intencion=None: ninguna de las opciones)."""
     pendiente = st.session_state.por_confirmar
     st.session_state.por_confirmar = None
-    tema = fuentes[pendiente["analisis"]["intencion"]]["tema"]
-    st.session_state.mensajes.append({"rol": "user", "texto": f"Sí, sobre {tema}." if si else "No, es sobre otra cosa."})
-    if si:
-        st.session_state.mensajes.append(respuesta_oficial(pendiente["analisis"]))
+    if intencion:
+        st.session_state.mensajes.append({"rol": "user", "texto": f"Sobre {fuentes[intencion]['tema']}."})
+        st.session_state.mensajes.append(respuesta_oficial(intencion, pendiente["analisis"]))
     else:
+        st.session_state.mensajes.append({"rol": "user", "texto": "No, es sobre otra cosa."})
         registrar_pendiente(PENDIENTES, pendiente["pregunta"], {**pendiente["analisis"], "motivo": "el usuario no confirmó el tema"})
         st.session_state.mensajes.append({"rol": "assistant", "texto": "Entendido. ¿Puedes escribir tu pregunta de otra forma? "
                                           "También puedes llamar al 442 101 9000 o consultar upq.mx."})
@@ -118,7 +131,7 @@ with st.sidebar:
 
     st.divider()
     st.markdown("**Temas que conozco**")
-    st.caption(" · ".join(sorted(v["tema"] for v in fuentes.values())))
+    st.caption(" · ".join(sorted(v["tema"] for k, v in fuentes.items() if k not in CONTROL)))
 
     st.divider()
     st.markdown("**Modelo**")
@@ -159,17 +172,31 @@ for m in st.session_state.mensajes:
 
 if st.session_state.por_confirmar:
     a = st.session_state.por_confirmar["analisis"]
+    opciones = st.session_state.por_confirmar["opciones"]
     with st.chat_message("assistant"):
-        st.markdown(f"No estoy completamente seguro. ¿Tu pregunta es sobre **{fuentes[a['intencion']]['tema']}**?")
+        if len(opciones) == 1:
+            st.markdown(f"No estoy completamente seguro. ¿Tu pregunta es sobre **{fuentes[opciones[0]]['tema']}**?")
+        else:
+            temas = " o a ".join(f"**{fuentes[o]['tema']}**" for o in opciones)
+            st.markdown(f"Tu pregunta puede referirse a varias cosas. ¿Te refieres a {temas}?")
         if ver_detalles:
             st.caption(detalle(a))
-        si, no, _ = st.columns([1, 1, 4])
-        if si.button("Sí", type="primary", use_container_width=True):
-            confirmar(True)
-            st.rerun()
-        if no.button("No", use_container_width=True):
-            confirmar(False)
-            st.rerun()
+        if len(opciones) == 1:
+            si, no, _ = st.columns([1, 1, 4])
+            if si.button("Sí", type="primary", use_container_width=True):
+                elegir(opciones[0])
+                st.rerun()
+            if no.button("No", use_container_width=True):
+                elegir(None)
+                st.rerun()
+        else:
+            for i, o in enumerate(opciones):
+                if st.button(fuentes[o]["tema"].capitalize(), key=f"opcion{i}", type="primary" if i == 0 else "secondary"):
+                    elegir(o)
+                    st.rerun()
+            if st.button("Ninguna de las dos", key="ninguna"):
+                elegir(None)
+                st.rerun()
 
 pregunta = st.chat_input("Escribe tu pregunta sobre la UPQ", disabled=bool(st.session_state.por_confirmar), max_chars=500)
 if pregunta:
