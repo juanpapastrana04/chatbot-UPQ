@@ -197,7 +197,7 @@ TEMA = gr.themes.Base(
 # Una página web normal: encabezado, texto que fluye y pie. Sin tarjetas ni cajas:
 # las respuestas se leen como texto con su fuente al pie.
 CSS = """
-:root { --upq-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Segoe UI", sans-serif;
+:root { --upq-display: "Bahnschrift", "Barlow Semi Condensed", "DIN Alternate", "Segoe UI", sans-serif;
   --upq-azul: #233a8a; --upq-rojo: #b3263a; --upq-tinta: #233a8a; --upq-linea: #e1e5ee;
   --upq-ease: cubic-bezier(.23, 1, .32, 1); }
 .dark { --upq-tinta: #9fb1f4; --upq-rojo: #f2808f; --upq-linea: #262c45; }
@@ -305,6 +305,16 @@ button:active { transform: scale(.97); }
   #upq-chat .examples { grid-template-columns: 1fr !important; }
 }
 """
+
+# Barlow Semi Condensed (licencia OFL) servida localmente: voz DIN donde no hay Bahnschrift (Android, Linux)
+def _font_face(peso: int) -> str:
+    ruta = (STATIC_DIR / "fonts" / f"barlow-semi-condensed-{peso}.woff2").as_posix()
+    return (f'@font-face {{ font-family: "Barlow Semi Condensed"; font-weight: {peso}; font-display: swap; '
+            f'src: url("/gradio_api/file={ruta}") format("woff2"); }}')
+
+
+FUENTES = "\n".join(_font_face(peso) for peso in (600, 700)) + "\n"
+CSS = FUENTES + CSS
 
 BIENVENIDA = """
 <div class="upq-welcome">

@@ -6,10 +6,16 @@
    "sin información oficial".
    ========================================================================== */
 
+/* Barlow Semi Condensed (licencia OFL, static/fonts/OFL.txt): voz DIN donde no hay Bahnschrift (Android, Linux) */
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("/static/fonts/barlow-semi-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-style: normal; font-display: swap;
+  src: url("/static/fonts/barlow-semi-condensed-700.woff2") format("woff2"); }
+
 :root {
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
   /* Voz de señalética oficial (DIN): Bahnschrift en Windows, DIN Alternate en Mac */
-  --font-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Bahnschrift", "Barlow Semi Condensed", "DIN Alternate", system-ui, sans-serif;
 
   --azul: #233a8a;
   --azul-hover: #1c2f72;

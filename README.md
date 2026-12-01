@@ -42,7 +42,7 @@ upq-chatbot/
 │   └── preguntas_reales.py       # 74 preguntas escritas como alumno: mide el sistema con y sin PLN
 ├── docs/
 │   └── defensa.md                # guía para la revisión presencial
-├── static/                       # avatar e interfaz web extra (HTML, CSS, JS)
+├── static/                       # interfaz web extra (HTML, CSS, JS) y fuente Barlow Semi Condensed (licencia OFL)
 ├── chatbot.py                    # lógica: limpieza, predicción, búsqueda y fallback
 ├── app.py                        # interfaz oficial en Gradio: carga, predice y responde
 ├── app_web.py                    # interfaz extra (Flask + static/), misma lógica
