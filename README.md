@@ -190,7 +190,7 @@ python app.py
 
 Abre **http://localhost:7860** en el navegador (tarda unos segundos en arrancar).
 
-- Escribe una pregunta o elige una de las tarjetas de sugerencias.
+- Escribe una pregunta (aunque tenga faltas de ortografía) o elige una de las preguntas frecuentes. Cada respuesta termina con su fuente oficial; si no hay información oficial, lo dice en rojo.
 - Cada respuesta indica su origen: **Respuesta oficial** (intención), **Encontrado en documentos oficiales** (búsqueda) o **Sin coincidencias** (fallback), con liga al documento de upq.mx.
 - Si un documento responde la pregunta con más detalle (por ejemplo, el horario exacto de una ruta), se cita directamente en la respuesta. Los demás aparecen en **Más información de documentos oficiales**.
 - **Ajustes** (botón ‹ arriba a la derecha): umbral de confianza, “Mostrar detalles técnicos” (intención, confianza y similitud de cada respuesta, útil para la revisión) y datos del modelo.
@@ -202,7 +202,7 @@ Abre **http://localhost:7860** en el navegador (tarda unos segundos en arrancar)
 python app_web.py
 ```
 
-Abre **http://localhost:5000**. Usa el mismo `chatbot.py`, pero con diseño propio: historial de conversaciones guardado en el navegador, modo oscuro con botón, valoraciones y adaptación a celular.
+Abre **http://localhost:5000**. Usa el mismo `chatbot.py`, pero con diseño de página web normal: encabezado con navegación, respuestas como texto con su fuente al pie, preguntas frecuentes, historial guardado en el navegador, modo oscuro y adaptación a celular.
 
 ---
 

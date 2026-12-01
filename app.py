@@ -39,14 +39,8 @@ except FileNotFoundError as e:
 # --------------------------------------------------------------------------
 # Formato de las respuestas
 # --------------------------------------------------------------------------
-# Sello de cada respuesta: de dónde sale la información, o que no hay información oficial
-SELLOS = {
-    "intencion": ("azul", "Respuesta oficial"),
-    "busqueda": ("azul", "Documento oficial"),
-    "detalles": ("azul", "Documento oficial"),
-    "fallback": ("rojo", "Sin información oficial"),
-    "fuera_de_tema": ("rojo", "Sin información oficial"),
-}
+# Respuestas sin información oficial: se dice claramente al pie
+SIN_INFORMACION = ("fallback", "fuera_de_tema")
 
 SUGERENCIAS = [
     "¿Qué carreras ofrece la UPQ?",
@@ -59,7 +53,7 @@ SUGERENCIAS = [
 
 
 def texto_respuesta(d: dict, detalles: bool) -> str:
-    """Arma el Markdown de la respuesta: texto, citas, sello de la fuente y detalles técnicos."""
+    """Arma el Markdown de la respuesta: texto, citas, fuente (nota al pie) y detalles técnicos."""
     partes = []
     es_cortesia = d["tipo"] == "intencion" and d["intencion"] in ("saludo", "despedida", "mas_detalles")
     if d.get("uso_contexto"):
@@ -71,12 +65,13 @@ def texto_respuesta(d: dict, detalles: bool) -> str:
     for r in d["relacionados"]:
         if r.get("destacado"):
             partes.append(f"> **{r['titulo']}**\n>\n> {r['texto']}\n>\n> — [{r['fuente_titulo']}]({r['fuente_url']})")
-    if not es_cortesia:
-        color, etiqueta = SELLOS[d["tipo"]]
-        fuentes = "".join(
+    if d["tipo"] in SIN_INFORMACION:
+        partes.append('<span class="upq-fuente upq-fuente--sin-info">Sin información oficial publicada sobre esto.</span>')
+    elif not es_cortesia and d["fuentes"]:
+        fuentes = " · ".join(
             f'<a href="{f["url"]}" target="_blank" rel="noopener">{f["titulo"]}</a>' for f in d["fuentes"]
         )
-        partes.append(f'<span class="upq-sello upq-sello--{color}"><b>{etiqueta}</b>{fuentes}</span>')
+        partes.append(f'<span class="upq-fuente">Fuente: {fuentes}</span>')
     if d.get("restantes"):
         partes.append(f"_Escribe «más detalles» para ver más ({d['restantes']} disponibles)._")
     if detalles:
@@ -89,15 +84,14 @@ def texto_respuesta(d: dict, detalles: bool) -> str:
     return "\n\n".join(partes)
 
 
-def encabezado_folio(historial: list) -> str:
-    """Cada respuesta es un folio numerado de la ventanilla: "Folio 003 · Servicios Estudiantiles · 23:10"."""
+def pie_folio(historial: list) -> str:
+    """Pie de cada respuesta: número de folio y hora ("Folio 003 · 23:10")."""
     def es_respuesta(m) -> bool:
         rol = getattr(m, "role", None) or (m.get("role") if isinstance(m, dict) else None)
         meta = getattr(m, "metadata", None) if not isinstance(m, dict) else m.get("metadata")
         return rol == "assistant" and not (meta or {}).get("title")
     numero = 1 + sum(es_respuesta(m) for m in historial)
-    return (f'<span class="upq-folio"><b>Folio {numero:03d}</b><span>Servicios Estudiantiles · UPQ</span>'
-            f'<time>{time.strftime("%H:%M")}</time></span>\n\n')
+    return f'\n\n<span class="upq-folio">Folio {numero:03d} · {time.strftime("%H:%M")}</span>'
 
 
 def mensaje_relacionados(d: dict) -> gr.ChatMessage | None:
@@ -124,21 +118,21 @@ def responder(mensaje: str, historial: list, umbral: float, detalles: bool, cont
         yield historial, contexto
         return
 
-    folio = encabezado_folio(historial)
+    folio = pie_folio(historial)
     historial = historial + [gr.ChatMessage(role="user", content=mensaje)]
     d = bot.responder(mensaje[:500], umbral=umbral, contexto=contexto)
     contexto = d["contexto"]
 
-    # Efecto de escritura: el folio aparece completo y el texto por partes
+    # Efecto de escritura: el texto aparece por partes; el folio, al terminar
     completo = texto_respuesta(d, detalles)
     palabras = completo.split(" ")
     paso = max(1, len(palabras) // 40)
     for i in range(paso, len(palabras) + paso, paso):
         parcial = " ".join(palabras[:i])
-        yield historial + [gr.ChatMessage(role="assistant", content=folio + parcial)], contexto
+        yield historial + [gr.ChatMessage(role="assistant", content=parcial)], contexto
         time.sleep(0.015)
 
-    historial = historial + [gr.ChatMessage(role="assistant", content=folio + completo)]
+    historial = historial + [gr.ChatMessage(role="assistant", content=completo + folio)]
     extra = mensaje_relacionados(d)
     if extra:
         historial.append(extra)
@@ -166,12 +160,12 @@ TEMA = gr.themes.Base(
     font=["Segoe UI Variable Text", "Segoe UI", "system-ui", "-apple-system", "Roboto", "sans-serif"],
     font_mono=["Cascadia Code", "Consolas", "ui-monospace", "monospace"],
 ).set(
-    body_background_fill="#f3f5f9",
-    body_background_fill_dark="#0d1020",
+    body_background_fill="#ffffff",
+    body_background_fill_dark="#0f1222",
     body_text_color="#141a2e",
     body_text_color_dark="#e8eaf4",
     block_background_fill="#ffffff",
-    block_background_fill_dark="#161a2e",
+    block_background_fill_dark="#0f1222",
     block_border_color="#dde2ec",
     block_border_color_dark="#272d48",
     border_color_primary="#dde2ec",
@@ -196,113 +190,143 @@ TEMA = gr.themes.Base(
     color_accent_soft_dark="#1d2648",
 )
 
-# "Folio oficial": banda azul UPQ arriba; cada respuesta es una hoja con el sello de su fuente.
+# Una página web normal: encabezado, texto que fluye y pie. Sin tarjetas ni cajas:
+# las respuestas se leen como texto con su fuente al pie.
 CSS = """
-:root { --upq-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Segoe UI", sans-serif; --upq-azul: #233a8a; --upq-rojo: #b3263a; --upq-tinta: #233a8a; --upq-ease: cubic-bezier(.23, 1, .32, 1); }
-.dark { --upq-tinta: #93a6f2; --upq-rojo: #f0788a; }
-.gradio-container { max-width: 1000px !important; margin: 0 auto !important; font-variant-numeric: tabular-nums; }
+:root { --upq-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Segoe UI", sans-serif;
+  --upq-azul: #233a8a; --upq-rojo: #b3263a; --upq-tinta: #233a8a; --upq-linea: #e1e5ee;
+  --upq-ease: cubic-bezier(.23, 1, .32, 1); }
+.dark { --upq-tinta: #9fb1f4; --upq-rojo: #f2808f; --upq-linea: #262c45; }
+.gradio-container { max-width: 820px !important; margin: 0 auto !important; padding-top: 0 !important;
+  font-variant-numeric: tabular-nums; }
 footer { display: none !important; }
 ::selection { background: rgba(35, 58, 138, .22); }
 
-/* Banda institucional */
-#upq-header { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 8px;
-  background: var(--upq-azul); color: #fff; }
-.dark #upq-header { background: #18245a; }
-#upq-header h1 { margin: 0; font-family: var(--upq-display); font-size: 1.35rem; font-weight: 600; color: #fff; }
-#upq-header p { margin: 2px 0 0; color: #c4cdf0; font-size: .88rem; }
+/* Encabezado del sitio: blanco, filete azul arriba, línea fina abajo */
+#upq-header { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 3px solid #233a8a;
+  border-bottom: 1px solid var(--upq-linea); }
+#upq-header h1 { margin: 0; font-family: var(--upq-display); font-size: 1rem; font-weight: 600; line-height: 1.2; }
+#upq-header p { margin: 1px 0 0; color: var(--body-text-color-subdued); font-size: .8rem; }
 #upq-header .local { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: .8rem;
-  color: #c4cdf0; white-space: nowrap; }
-#upq-header .local::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #6fd6a2; }
-.upq-marca { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 8px;
-  background: #fff; color: #233a8a; font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: .04em;
-  box-shadow: inset 0 -5px 0 #b3263a; }
+  color: var(--body-text-color-subdued); white-space: nowrap; }
+#upq-header .local::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3fae75; }
+.upq-marca { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 4px;
+  background: #233a8a; color: #fff; font-family: var(--upq-display); font-size: 13px; font-weight: 700;
+  line-height: 1; letter-spacing: .05em; box-shadow: inset 0 -5px 0 #b3263a; }
 
-/* Hoja de la respuesta */
-#upq-chat { border-radius: 8px !important; }
-#upq-chat .bot { border: 1px solid var(--block-border-color) !important; border-radius: 3px !important;
-  box-shadow: 0 1px 2px rgba(18, 26, 56, .05), 0 4px 14px rgba(18, 26, 56, .05) !important; }
-/* La pregunta del alumno: nota con tinte azul, no burbuja de mensajería */
-#upq-chat .user { border-radius: 6px !important; background: var(--color-accent-soft) !important;
-  color: var(--body-text-color) !important; border: 0 !important; }
-#upq-chat .user * { color: var(--body-text-color) !important; }
+/* La conversación no va en una caja: se integra a la página */
+#upq-chat, #upq-chat > div, #upq-chat .bubble-wrap, #upq-chat .message-wrap { border: 0 !important;
+  background: transparent !important; box-shadow: none !important; }
+#upq-chat .message, #upq-chat .message-row { border: 0 !important; background: transparent !important;
+  box-shadow: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+#upq-chat .message-row { animation: upq-entra 280ms var(--upq-ease) both; }
 
-/* Encabezado de folio de cada respuesta */
-.upq-folio { display: flex !important; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 8px;
-  border-bottom: 1px solid var(--block-border-color); font-size: .8rem; color: var(--body-text-color-subdued); }
-.upq-folio b { font-family: var(--upq-display); font-weight: 600; font-size: .9rem; color: var(--upq-tinta); letter-spacing: .02em; }
-.upq-folio time { margin-left: auto; font-family: var(--upq-display); }
+/* La pregunta del alumno es el encabezado de su respuesta */
+#upq-chat .user-row { margin-top: 28px; padding-top: 28px !important; border-top: 1px solid var(--upq-linea) !important; }
+#upq-chat .user-row .message, #upq-chat .user-row .message * { font-family: var(--upq-display) !important;
+  font-size: 1.45rem !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--body-text-color) !important; }
+#upq-chat .bot-row .message { font-size: 1.04rem; line-height: 1.7; }
+#upq-chat .avatar-container { display: none !important; }
+#upq-chat .thought-group { border: 0 !important; background: none !important; padding: 0 !important; }
+#upq-chat .thought-group * { border-color: transparent !important; }
+#upq-chat .icon-button-wrapper, #upq-chat .icon-button { border: 0 !important; box-shadow: none !important; background: none !important; }
+#upq-chat .thought-group button, #upq-chat .thought-group [role=button] { color: var(--upq-tinta) !important; font-weight: 600; }
+#upq-chat .bot blockquote { border-left: 0 !important; margin: 12px 0 !important; padding: 0 0 0 0 !important; color: var(--body-text-color-subdued); }
 
-/* Índice de preguntas frecuentes (ejemplos del chat) como lista de documento */
+/* Fuente al pie y folio */
+.upq-fuente { display: block !important; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--upq-linea);
+  font-size: .88rem; color: var(--body-text-color-subdued); animation: upq-entra 300ms var(--upq-ease) both; }
+.upq-fuente a { color: var(--upq-tinta) !important; font-weight: 600; }
+.upq-fuente--sin-info { color: var(--upq-rojo); font-weight: 600; }
+.upq-folio { display: block !important; font-family: var(--upq-display); font-size: .8rem; letter-spacing: .02em;
+  color: var(--body-text-color-subdued); }
+
+/* Presentación (una sola entrada al cargar) */
+.upq-welcome { padding: 40px 0 8px; max-width: 760px; margin: 0; text-align: left; }
+.upq-welcome h2 { margin: 0 0 14px; font-family: var(--upq-display); font-size: clamp(2.2rem, 6vw, 3.3rem);
+  font-weight: 600; line-height: 1.05; letter-spacing: -.015em; animation: upq-titulo 620ms var(--upq-ease) both; }
+.upq-welcome p { color: var(--body-text-color-subdued); margin: 0; font-size: 1.08rem; max-width: 60ch;
+  animation: upq-entra 520ms var(--upq-ease) 90ms both; }
+.upq-welcome .upq-welcome__frecuentes { margin-top: 34px; font-family: var(--upq-display); font-weight: 600;
+  font-size: 1.15rem; color: var(--body-text-color); }
+
+/* Preguntas frecuentes: lista de texto, sin cajas */
 #upq-chat .examples { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 0 32px !important; max-width: 680px; margin: 0 auto !important; border-top: 2px solid var(--upq-tinta); }
+  gap: 0 40px !important; max-width: 760px; margin: 0 !important; }
 #upq-chat .examples button, #upq-chat .examples .example { background: none !important; border: 0 !important;
-  border-bottom: 1px solid var(--block-border-color) !important; border-radius: 0 !important; box-shadow: none !important;
-  padding: 10px 0 !important; text-align: left !important; justify-content: flex-start !important; min-height: 0 !important; }
+  border-bottom: 1px solid var(--upq-linea) !important; border-radius: 0 !important; box-shadow: none !important;
+  padding: 9px 0 !important; text-align: left !important; justify-content: flex-start !important; min-height: 0 !important;
+  font-size: .98rem !important; }
 @media (hover: hover) and (pointer: fine) {
-  #upq-chat .examples button:hover { color: var(--upq-tinta) !important; text-decoration: underline; text-underline-offset: 3px; }
+  #upq-chat .examples button:hover { color: var(--upq-tinta) !important; text-decoration: underline; text-underline-offset: 4px; }
 }
-#upq-chat .bot blockquote { border-left: 0 !important; margin: 10px 0 !important; padding: 10px 14px !important;
-  background: var(--color-accent-soft); border-radius: 4px; }
 
-/* Sello de la fuente (firma visual): se estampa al aparecer */
-.upq-sello { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px;
-  padding: 5px 12px; border: 1.5px solid var(--upq-tinta); border-radius: 4px; color: var(--upq-tinta);
-  transform: rotate(-1deg); transform-origin: left center; animation: upq-sello 220ms var(--upq-ease) both; }
-.upq-sello--rojo { border-color: var(--upq-rojo); color: var(--upq-rojo); }
-.upq-sello b { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.upq-sello a { color: inherit !important; font-size: .82rem; font-weight: 600; text-decoration: none; }
-.upq-sello a + a::before { content: "· "; }
-@media (hover: hover) and (pointer: fine) { .upq-sello a:hover { text-decoration: underline; } }
-@keyframes upq-sello { from { opacity: 0; transform: rotate(-3deg) scale(1.06); } to { opacity: 1; transform: rotate(-1deg) scale(1); } }
-
-/* Bienvenida */
-.upq-welcome { padding: 8px 0 18px; max-width: 680px; margin: 0 auto; }
-.upq-welcome h2 { margin: 0 0 10px; font-family: var(--upq-display); font-size: 1.85rem; font-weight: 600; line-height: 1.15; }
-.upq-welcome p { color: var(--body-text-color-subdued); margin: 0; }
-.upq-foot { text-align: center; font-size: .8rem; color: var(--body-text-color-subdued); }
-
-/* Botones: respuesta al presionar */
-button { transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--upq-ease) !important; }
-button:active { transform: scale(.97); }
-#upq-nueva { white-space: nowrap; }
+/* Campo de pregunta y botones */
 .submit-button { background: var(--upq-azul) !important; color: #fff !important; border-radius: 4px !important;
-  font-family: var(--upq-display); font-weight: 600; padding: 0 16px !important; }
-.dark .submit-button { background: #93a6f2 !important; color: #0d1020 !important; }
+  font-family: var(--upq-display); font-weight: 600; padding: 0 18px !important; }
+.dark .submit-button { background: #9fb1f4 !important; color: #0f1222 !important; }
+#upq-nueva { white-space: nowrap; background: none !important; border: 0 !important; box-shadow: none !important;
+  color: var(--upq-tinta) !important; text-decoration: underline; text-underline-offset: 3px; }
+button { transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--upq-ease) !important; }
+button:active { transform: scale(.97); }
+
+/* Pie del sitio */
+#upq-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 40px; margin-top: 40px;
+  padding: 26px 24px 30px; background: #233a8a; color: #fff; border-radius: 0; font-size: .88rem; }
+.dark #upq-pie { background: #161f4d; }
+#upq-pie strong { font-family: var(--upq-display); font-weight: 600; }
+#upq-pie p { margin: 6px 0 0; color: #c9d1f2; }
+#upq-pie a { color: #fff !important; }
+.upq-pie__nota { max-width: 340px; }
 
 /* Panel de ajustes */
-#upq-info { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--block-border-color); }
-.upq-dato { display: grid; gap: 2px; padding: 10px 2px; border-bottom: 1px solid var(--block-border-color); }
+#upq-info { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--upq-linea); }
+.upq-dato { display: grid; gap: 2px; padding: 10px 2px; border-bottom: 1px solid var(--upq-linea); }
 .upq-dato span { font-size: .78rem; color: var(--body-text-color-subdued); }
 .upq-dato strong { font-size: .95rem; }
 
+@keyframes upq-titulo { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } }
+@keyframes upq-entra { from { opacity: 0; transform: translateY(8px); } }
+@keyframes upq-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .upq-sello { animation: upq-fade 150ms ease both; }
+  #upq-chat .message-row, .upq-fuente, .upq-welcome h2, .upq-welcome p { animation: upq-fade 200ms ease both; }
   button:active { transform: none; }
 }
-@keyframes upq-fade { from { opacity: 0; } }
 @media (max-width: 640px) {
-  #upq-header { padding: 12px 14px; }
   #upq-header .local { display: none; }
+  #upq-chat .examples { grid-template-columns: 1fr !important; }
 }
 """
 
-BIENVENIDA = f"""
+BIENVENIDA = """
 <div class="upq-welcome">
-  <h2>Ventanilla virtual de Servicios Estudiantiles</h2>
-  <p>Escribe tu duda como se la dirías a alguien de la ventanilla. Cada respuesta sale con su número de folio
-     y el sello del documento oficial que la respalda; si no hay información oficial, te lo digo.</p>
+  <h2>Pregúntale a la UPQ</h2>
+  <p>Trámites, costos, reinscripción, qué hacer si repruebas, transporte, titulación y más.
+     Las respuestas salen de documentos oficiales de upq.mx y llevan su fuente; si algo no está publicado, te lo digo.</p>
+  <p class="upq-welcome__frecuentes">Preguntas frecuentes</p>
 </div>
 """
 
 ENCABEZADO = f"""
-<div id="upq-header">
+<header id="upq-header">
   <span class="upq-marca" aria-hidden="true">UPQ</span>
-  <div>
-    <h1>Asistente UPQ</h1>
-    <p>Universidad Politécnica de Querétaro · Servicios estudiantiles</p>
+  <div class="upq-header__texto">
+    <h1>Universidad Politécnica de Querétaro</h1>
+    <p>Servicios Estudiantiles · Asistente</p>
   </div>
   <span class="local">Modelo local · {bot.algoritmo}</span>
-</div>
+</header>
+"""
+
+PIE = """
+<footer id="upq-pie">
+  <div>
+    <strong>Universidad Politécnica de Querétaro</strong>
+    <p>Carretera Estatal 420 S/N, El Marqués, Querétaro, C.P. 76240<br>
+      Teléfono <a href="tel:+524421019000">442 101 9000</a> · <a href="https://www.upq.mx" target="_blank" rel="noopener">upq.mx</a></p>
+  </div>
+  <p class="upq-pie__nota">El asistente puede equivocarse. Verifica la información importante en upq.mx.</p>
+</footer>
 """
 
 INFO_MODELO = "".join(
@@ -341,23 +365,20 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         placeholder=BIENVENIDA,
         examples=[{"text": t} for t in SUGERENCIAS],
         buttons=["copy"],
-        layout="bubble",
+        layout="panel",
         scale=1,
         min_height=420,
     )
 
     with gr.Row(equal_height=False):
         entrada = gr.Textbox(
-            placeholder="Escribe tu pregunta sobre la UPQ…",
+            placeholder="Por ejemplo: ¿cuánto cuesta la reinscripción?",
             show_label=False, container=False, scale=8, max_lines=6, max_length=500,
             submit_btn="Preguntar", autofocus=True,
         )
-        nueva = gr.Button("Nueva conversación", scale=0, min_width=190, variant="secondary", elem_id="upq-nueva")
+        nueva = gr.Button("Empezar de nuevo", scale=0, min_width=150, variant="secondary", elem_id="upq-nueva")
 
-    gr.HTML(
-        '<p class="upq-foot">El asistente puede equivocarse. Verifica la información importante en '
-        '<a href="https://www.upq.mx" target="_blank" rel="noopener">upq.mx</a>.</p>'
-    )
+    gr.HTML(PIE)
 
     # 1) Al enviar, la pregunta se guarda y la caja se vacía al instante (sin cola),
     #    así lo que el alumno escriba mientras llega la respuesta no se mezcla ni se borra.

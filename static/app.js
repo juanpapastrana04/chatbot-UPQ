@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Asistente UPQ - lógica de la interfaz
-   Habla con el servidor local (app.py) por /api/info y /api/chat.
+   Pregúntale a la UPQ - lógica de la página
+   Habla con el servidor local (app_web.py) por /api/info y /api/chat.
    El historial y los ajustes se guardan solo en este navegador (localStorage).
    ========================================================================== */
 (() => {
@@ -32,29 +32,9 @@
     },
   };
 
-  const ICONOS = {
-    carreras: '<path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
-    transporte: '<rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16M8 21l1-4M16 21l-1-4"/><circle cx="8" cy="14" r=".8"/><circle cx="16" cy="14" r=".8"/>',
-    costos: '<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 10v.01M18 15v.01"/>',
-    titulacion: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/>',
-    tramites: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
-    calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-    doc: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
-    check: '<path d="M20 6L9 17l-5-5"/>',
-    buscar: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
-    alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
-    copiar: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
-    arriba: '<path d="M7 10v11M15 5.9L14 10h5.8a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 18.4 21H7V10l4-8a3 3 0 0 1 3 3.9z"/>',
-    abajo: '<path d="M17 14V3M9 18.1l1-4.1H4.2a2 2 0 0 1-2-2.3l1.4-7A2 2 0 0 1 5.6 3H17v11l-4 8a3 3 0 0 1-3-3.9z"/>',
-    chev: '<path d="M6 9l6 6 6-6"/>',
-    externo: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-    basura: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-    reintentar: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
-    flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  };
-  const svg = (nombre) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS[nombre]}</svg>`;
+  const ICONO_EXTERNO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
-  // Índice de la ventanilla: preguntas frecuentes agrupadas por trámite (máx. 3 por grupo)
+  // Preguntas frecuentes agrupadas por trámite
   const SUGERENCIAS = [
     { grupo: "Si repruebas", preguntas: ["Reprobé una materia, ¿qué hago?", "¿Qué es el ETC?", "¿Cuánto cuesta recursar?"] },
     { grupo: "Pagos y costos", preguntas: ["¿Cuánto cuesta la reinscripción?", "Ya pagué y no aparece mi pago", "¿Cuánto cuesta el kárdex?"] },
@@ -66,25 +46,23 @@
   const estado = {
     info: null,
     conversaciones: almacen.leer("upq.conversaciones", []),
-    actual: null,          // id de la conversación abierta
+    actual: null,
     ajustes: Object.assign({ tema: "sistema", umbral: null, detalles: false }, almacen.leer("upq.ajustes", {})),
-    opiniones: almacen.leer("upq.opiniones", {}),
     enviando: false,
   };
 
   const dom = {
-    app: $("#app"), chat: $("#chat"), mensajes: $("#mensajes"), bienvenida: $("#bienvenida"),
-    sugerencias: $("#sugerencias"), form: $("#formulario"), entrada: $("#entrada"),
-    enviar: $("#btnEnviar"), titulo: $("#tituloConversacion"), lista: $("#listaHistorial"),
-    vacio: $("#historialVacio"), abajo: $("#btnAbajo"), topbar: document.querySelector(".topbar"),
+    mensajes: $("#mensajes"), sugerencias: $("#sugerencias"), form: $("#formulario"), entrada: $("#entrada"),
+    enviar: $("#btnEnviar"), nueva: $("#btnNueva"), etiqueta: $("#etiquetaPregunta"),
+    lista: $("#listaHistorial"), vacio: $("#historialVacio"), cabecera: $("#cabecera"),
     modal: $("#modalAjustes"), rango: $("#rangoUmbral"), valorUmbral: $("#valorUmbral"),
-    chkDetalles: $("#chkDetalles"), toast: $("#toast"), scrim: $("#scrim"),
+    chkDetalles: $("#chkDetalles"), toast: $("#toast"),
   };
 
   // ---------------------------------------------------------------- Texto enriquecido
   const escapar = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  /** Convierte texto plano (con **negritas**, URLs y correos) a HTML seguro. */
+  /** Convierte texto plano (con **negritas**, URLs, correos y teléfono) a HTML seguro. */
   function formatear(texto) {
     let h = escapar(texto);
     h = h.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
@@ -95,24 +73,35 @@
     return h.split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
   }
 
-  /** Efecto de escritura palabra por palabra, conservando el formato HTML. */
-  async function escribir(contenedor) {
-    if (reducirMovimiento) return;
+  /**
+   * Revela la respuesta palabra por palabra (ola de opacidad + desenfoque).
+   * Propósito: que el texto nuevo no aparezca de golpe. Toda la ola dura menos de ~1 s
+   * aunque la respuesta sea larga; con "reducir movimiento" solo se desvanece.
+   * Devuelve una promesa que se resuelve cuando termina.
+   */
+  function revelar(contenedor) {
+    if (reducirMovimiento) {
+      contenedor.classList.add("revela-suave");
+      return esperar(150);
+    }
     const nodos = [];
     const walker = document.createTreeWalker(contenedor, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) nodos.push(walker.currentNode);
-    const partes = nodos.map((n) => { const t = n.textContent; n.textContent = ""; return t.split(/(\s+)/); });
-    const total = partes.reduce((a, p) => a + p.length, 0);
-    const porPaso = Math.max(1, Math.ceil(total / 90));   // ~90 pasos como máximo
-    contenedor.classList.add("cursor");
-    let cuenta = 0;
-    for (let i = 0; i < nodos.length; i++) {
-      for (const pedazo of partes[i]) {
-        nodos[i].textContent += pedazo;
-        if (++cuenta % porPaso === 0) { await esperar(16); seguirAbajo(); }
+    while (walker.nextNode()) if (walker.currentNode.textContent.trim()) nodos.push(walker.currentNode);
+    const total = nodos.reduce((a, n) => a + n.textContent.split(/\s+/).filter(Boolean).length, 0);
+    const paso = Math.max(5, Math.min(18, 650 / Math.max(total, 1)));   // ms entre palabras
+    let i = 0;
+    for (const nodo of nodos) {
+      const frag = document.createDocumentFragment();
+      for (const parte of nodo.textContent.split(/(\s+)/)) {
+        if (!parte) continue;
+        if (/^\s+$/.test(parte)) { frag.append(parte); continue; }
+        const w = el("span", { class: "palabra" }, parte);
+        w.style.animationDelay = `${Math.round(i++ * paso)}ms`;
+        frag.append(w);
       }
+      nodo.replaceWith(frag);
     }
-    contenedor.classList.remove("cursor");
+    return esperar(Math.round(i * paso) + 280);
   }
 
   // ---------------------------------------------------------------- Tema
@@ -126,8 +115,8 @@
     if (t === "sistema") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = t === "claro" ? "light" : "dark";
     const oscuro = temaEfectivo() === "dark";
-    dom.app.classList.toggle("is-dark", oscuro);
-    $("#txtTema").textContent = oscuro ? "Modo claro" : "Modo oscuro";
+    document.documentElement.classList.toggle("es-oscuro", oscuro);
+    $("#btnTema").setAttribute("aria-label", oscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
     for (const r of document.querySelectorAll('input[name="tema"]')) r.checked = r.value === t;
     try { localStorage.setItem("upq.tema", t); } catch { /* sin almacenamiento */ }
   }
@@ -140,7 +129,7 @@
   function tiempoRelativo(ms) {
     const rtf = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
     const seg = Math.round((ms - Date.now()) / 1000);
-    if (Math.abs(seg) < 60) return "Hace un momento";
+    if (Math.abs(seg) < 60) return "hace un momento";
     const min = Math.round(seg / 60);
     if (Math.abs(min) < 60) return rtf.format(min, "minute");
     const hrs = Math.round(min / 60);
@@ -149,45 +138,44 @@
   }
 
   function pintarHistorial() {
-    dom.lista.replaceChildren();
     const lista = [...estado.conversaciones].sort((a, b) => b.actualizada - a.actualizada);
     dom.vacio.hidden = lista.length > 0;
-    for (const c of lista) {
-      dom.lista.append(el("li", { class: "history__item" + (c.id === estado.actual ? " is-active" : "") },
-        el("button", { class: "history__open", title: c.titulo, onclick: () => abrirConversacion(c.id) },
-          el("span", { class: "history__title" }, c.titulo),
-          el("span", { class: "history__time" }, tiempoRelativo(c.actualizada))),
-        el("button", { class: "icon-btn history__del", "aria-label": `Borrar “${c.titulo}”`, html: svg("basura"),
-          onclick: () => borrarConversacion(c.id) })));
-    }
+    dom.lista.replaceChildren(...lista.map((c) =>
+      el("li", { class: "historial__item" + (c.id === estado.actual ? " es-actual" : "") },
+        el("button", { class: "historial__abrir", type: "button", onclick: () => abrirConversacion(c.id) }, c.titulo),
+        el("span", { class: "historial__fecha" }, tiempoRelativo(c.actualizada)),
+        el("button", { class: "enlace historial__borrar", type: "button", "aria-label": `Borrar “${c.titulo}”`,
+          onclick: () => borrarConversacion(c.id) }, "Borrar"))));
+  }
+
+  function hayConversacion(si) {
+    dom.nueva.hidden = !si;
+    dom.etiqueta.textContent = si ? "Haz otra pregunta" : "Escribe tu pregunta";
   }
 
   function nuevaConversacion() {
     estado.actual = null;
     dom.mensajes.replaceChildren();
-    dom.bienvenida.hidden = false;
-    dom.titulo.textContent = "Nueva conversación";
+    hayConversacion(false);
     pintarHistorial();
-    cerrarMenu();
-    dom.entrada.focus();
+    window.scrollTo({ top: 0, behavior: reducirMovimiento ? "auto" : "smooth" });
+    dom.entrada.focus({ preventScroll: true });
   }
 
   function abrirConversacion(id) {
     const c = estado.conversaciones.find((x) => x.id === id);
     if (!c) return;
     estado.actual = id;
-    dom.bienvenida.hidden = true;
-    dom.titulo.textContent = c.titulo;
     dom.mensajes.replaceChildren();
     let folio = 0;
-    c.mensajes.forEach((m, i) => {
-      if (m.rol === "user") dom.mensajes.append(burbujaUsuario(m.texto));
-      else dom.mensajes.append(mensajeAsistente(m.datos, { id: `${c.id}-${i}`, animar: false, folio: ++folio, hora: m.hora }).nodo);
-    });
-    marcarUltimo();
+    let bloque = null;
+    for (const m of c.mensajes) {
+      if (m.rol === "user") { bloque = bloquePregunta(m.texto); dom.mensajes.append(bloque.nodo); }
+      else if (bloque) bloque.cuerpo.append(...respuesta(m.datos, { folio: ++folio, hora: m.hora }).partes);
+    }
+    hayConversacion(true);
     pintarHistorial();
-    cerrarMenu();
-    requestAnimationFrame(() => { dom.chat.scrollTop = dom.chat.scrollHeight; });
+    dom.mensajes.firstElementChild?.scrollIntoView({ behavior: reducirMovimiento ? "auto" : "smooth", block: "start" });
   }
 
   function borrarConversacion(id) {
@@ -197,93 +185,58 @@
     avisar("Conversación borrada");
   }
 
-  // ---------------------------------------------------------------- Mensajes
-  function burbujaUsuario(texto) {
-    return el("div", { class: "msg msg--user" }, el("div", { class: "msg__bubble" }, texto));
+  // ---------------------------------------------------------------- Pregunta y respuesta
+  /** Cada pregunta es un encabezado de la página; su respuesta va debajo como texto corrido. */
+  function bloquePregunta(texto) {
+    const cuerpo = el("div", { class: "qa__cuerpo" });
+    const nodo = el("article", { class: "qa" }, el("h2", { class: "qa__pregunta" }, texto), cuerpo);
+    return { nodo, cuerpo };
   }
 
-  // Sello de cada respuesta: de dónde sale la información (o que no hay información oficial)
-  const SELLOS = {
-    intencion: { texto: "Respuesta oficial" },
-    busqueda: { texto: "Documento oficial" },
-    detalles: { texto: "Documento oficial" },
-    fallback: { texto: "Sin información oficial", rojo: true },
-    fuera_de_tema: { texto: "Sin información oficial", rojo: true },
-  };
-
-  function selloDe(d) {
-    const s = SELLOS[d.tipo];
-    const cortesia = d.tipo === "intencion" && ["saludo", "despedida", "mas_detalles"].includes(d.intencion);
-    if (!s || cortesia) return null;
-    const fuentes = (d.fuentes || []).map((f) =>
-      el("a", { class: "source", href: f.url, target: "_blank", rel: "noopener", title: `Abrir ${f.titulo} en upq.mx` },
-        el("span", {}, f.titulo), el("i", { html: svg("externo"), "aria-hidden": "true" })));
-    return el("div", { class: "sello" + (s.rojo ? " sello--rojo" : "") },
-      el("span", { class: "sello__tipo" }, s.texto), ...fuentes);
-  }
-
-  /** Crea el mensaje del asistente. Devuelve { nodo, texto, extras } para poder animarlo. */
+  const SIN_INFORMACION = new Set(["fallback", "fuera_de_tema"]);
   const fmtHora = (ms) => new Date(ms || Date.now()).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
 
-  function mensajeAsistente(d, { id, animar, folio = 1, hora }) {
-    const texto = el("div", { class: "msg__text" });
+  /** Devuelve las partes de una respuesta: texto, fuente, más información y pie. */
+  function respuesta(d, { folio = 1, hora } = {}) {
+    const cortesia = d.tipo === "intencion" && ["saludo", "despedida", "mas_detalles"].includes(d.intencion);
     let html = "";
-    if (d.uso_contexto) html += `<p class="context-note">Seguí con el tema anterior.</p>`;
-    if ((d.tipo === "busqueda" || d.tipo === "detalles") && d.titulo) html += `<span class="doc-title">${escapar(d.titulo)}</span>`;
+    if (d.uso_contexto) html += `<p class="qa__nota">Seguí con el tema anterior.</p>`;
+    if ((d.tipo === "busqueda" || d.tipo === "detalles") && d.titulo) html += `<p class="qa__subtitulo">${escapar(d.titulo)}</p>`;
     html += formatear(d.respuesta);
-    if (d.restantes) html += `<p class="context-note">Escribe «más detalles» para ver más (${d.restantes} disponibles).</p>`;
-    texto.innerHTML = html;
+    if (d.restantes) html += `<p class="qa__nota">Escribe «más detalles» para ver más (${d.restantes} disponibles).</p>`;
+    const texto = el("div", { class: "qa__texto" + (SIN_INFORMACION.has(d.tipo) ? " qa__texto--sin-info" : ""), html });
 
-    const extras = el("div", { class: "msg__extras" });
-
-    const sello = selloDe(d);
-    if (sello) extras.append(sello);
-
-    if (d.relacionados && d.relacionados.length) {
-      const n = d.relacionados.length;
-      const abierto = d.relacionados.some((r) => r.destacado);
-      extras.append(el("details", { class: "related", open: abierto },
-        el("summary", { html: `${svg("doc")}<span>Más información de documentos oficiales (${n})</span>${svg("chev").replace("<svg", '<svg class="chev"')}` }),
-        el("div", { class: "related__list" }, d.relacionados.map((r) =>
-          el("div", { class: "related__item" },
-            el("span", { class: "related__title" }, r.titulo),
-            el("span", { class: "related__text" }, r.texto),
-            el("a", { class: "related__src", href: r.fuente_url, target: "_blank", rel: "noopener", html: `${escapar(r.fuente_titulo)} ${svg("externo")}` }))))));
+    // Fuente oficial, como nota al pie del artículo
+    let fuente = null;
+    if (SIN_INFORMACION.has(d.tipo)) {
+      fuente = el("p", { class: "qa__fuente qa__fuente--sin-info" }, "Sin información oficial publicada sobre esto.");
+    } else if (!cortesia && d.fuentes && d.fuentes.length) {
+      fuente = el("p", { class: "qa__fuente" }, "Fuente: ",
+        ...d.fuentes.flatMap((f, i) => [i ? " · " : null,
+          el("a", { href: f.url, target: "_blank", rel: "noopener", html: `${escapar(f.titulo)}${ICONO_EXTERNO}` })]));
     }
 
-    const opinion = estado.opiniones[id];
-    const btnArriba = el("button", { class: "icon-btn" + (opinion === 1 ? " is-on" : ""), "aria-label": "Útil", title: "Útil", html: svg("arriba") });
-    const btnAbajo = el("button", { class: "icon-btn" + (opinion === -1 ? " is-on" : ""), "aria-label": "No útil", title: "No útil", html: svg("abajo") });
-    const votar = (v) => {
-      estado.opiniones[id] = estado.opiniones[id] === v ? 0 : v;
-      almacen.guardar("upq.opiniones", estado.opiniones);
-      btnArriba.classList.toggle("is-on", estado.opiniones[id] === 1);
-      btnAbajo.classList.toggle("is-on", estado.opiniones[id] === -1);
-      if (estado.opiniones[id]) avisar("¡Gracias por tu opinión!");
-    };
-    btnArriba.addEventListener("click", () => votar(1));
-    btnAbajo.addEventListener("click", () => votar(-1));
+    let mas = null;
+    if (d.relacionados && d.relacionados.length) {
+      mas = el("details", { class: "qa__mas", open: d.relacionados.some((r) => r.destacado) },
+        el("summary", {}, `Más información de documentos oficiales (${d.relacionados.length})`),
+        el("div", { class: "qa__mas-lista" }, d.relacionados.map((r) =>
+          el("div", { class: "qa__mas-item" },
+            el("p", { class: "qa__subtitulo" }, r.titulo),
+            el("p", {}, r.texto),
+            el("a", { href: r.fuente_url, target: "_blank", rel: "noopener", html: `${escapar(r.fuente_titulo)}${ICONO_EXTERNO}` })))));
+    }
 
-    const acciones = el("div", { class: "actions" },
-      el("button", { class: "icon-btn", "aria-label": "Copiar respuesta", title: "Copiar", html: svg("copiar"),
-        onclick: async () => {
-          try { await navigator.clipboard.writeText(texto.innerText); avisar("Respuesta copiada"); }
-          catch { avisar("No se pudo copiar"); }
-        } }),
-      btnArriba, btnAbajo,
-      estado.ajustes.detalles ? el("span", { class: "tech" }, detalleTecnico(d)) : null);
-    const nodo = el("div", { class: `msg msg--bot msg--${d.tipo}` },
-      el("div", { class: "msg__body" },
-        el("div", { class: "msg__sheet" },
-          el("div", { class: "folio" },
-            el("span", { class: "folio__num" }, `Folio ${String(folio).padStart(3, "0")}`),
-            el("span", { class: "folio__area" }, "Servicios Estudiantiles · UPQ"),
-            el("time", { class: "folio__hora" }, fmtHora(hora))),
-          texto, extras),
-        acciones));
+    const pie = el("p", { class: "qa__pie" },
+      el("span", {}, `Folio ${String(folio).padStart(3, "0")}`),
+      el("time", {}, fmtHora(hora)),
+      el("button", { class: "enlace", type: "button", onclick: async () => {
+        try { await navigator.clipboard.writeText(texto.innerText); avisar("Respuesta copiada"); }
+        catch { avisar("No se pudo copiar"); }
+      } }, "Copiar respuesta"),
+      estado.ajustes.detalles ? el("span", { class: "qa__tecnico" }, detalleTecnico(d)) : null);
 
-    if (animar) { extras.hidden = true; acciones.hidden = true; }
-    return { nodo, texto, extras, acciones };
+    return { texto, fuente, mas, pie, partes: [texto, fuente, mas, pie].filter(Boolean) };
   }
 
   function detalleTecnico(d) {
@@ -293,17 +246,9 @@
     return s;
   }
 
-  function indicadorEscribiendo() {
-    return el("div", { class: "msg msg--bot", id: "escribiendo" },
-      el("div", { class: "msg__body" },
-        el("div", { class: "msg__sheet" },
-          el("div", { class: "typing", "aria-label": "El asistente está escribiendo" }, el("i"), el("i"), el("i")))));
-  }
-
-  function marcarUltimo() {
-    dom.mensajes.querySelectorAll(".msg.is-last").forEach((n) => n.classList.remove("is-last"));
-    const bots = dom.mensajes.querySelectorAll(".msg--bot");
-    if (bots.length) bots[bots.length - 1].classList.add("is-last");
+  function indicadorBuscando() {
+    return el("p", { class: "buscando", role: "status" },
+      el("span", { class: "buscando__barra", "aria-hidden": "true" }), "Buscando en documentos oficiales…");
   }
 
   // ---------------------------------------------------------------- Envío
@@ -315,24 +260,25 @@
 
     let c = conversacionActual();
     if (!c) {
-      c = { id: Date.now().toString(36), titulo: texto.length > 48 ? texto.slice(0, 47) + "…" : texto,
+      c = { id: Date.now().toString(36), titulo: texto.length > 60 ? texto.slice(0, 59) + "…" : texto,
             creada: Date.now(), actualizada: Date.now(), mensajes: [] };
       estado.conversaciones.unshift(c);
       estado.actual = c.id;
-      dom.titulo.textContent = c.titulo;
     }
-    dom.bienvenida.hidden = true;
-    dom.mensajes.append(burbujaUsuario(texto));
+    const bloque = bloquePregunta(texto);
+    bloque.nodo.classList.add("qa--entra");
+    dom.mensajes.append(bloque.nodo);
     c.mensajes.push({ rol: "user", texto });
     c.actualizada = Date.now();
     guardarConversaciones();
+    hayConversacion(true);
     pintarHistorial();
 
     dom.entrada.value = "";
     autoAjustar();
-    const escribiendo = indicadorEscribiendo();
-    dom.mensajes.append(escribiendo);
-    irAbajo();
+    const buscando = indicadorBuscando();
+    bloque.cuerpo.append(buscando);
+    bloque.nodo.scrollIntoView({ behavior: reducirMovimiento ? "auto" : "smooth", block: "start" });
 
     try {
       const [res] = await Promise.all([
@@ -341,13 +287,12 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mensaje: texto, umbral: estado.ajustes.umbral, contexto: c.contexto || null }),
         }),
-        esperar(reducirMovimiento ? 0 : 550),   // pausa breve para que se sienta natural
+        esperar(reducirMovimiento ? 0 : 450),
       ]);
       const datos = await res.json();
       if (!res.ok) throw new Error(datos.error || "Error del servidor");
 
-      escribiendo.remove();
-      const idMsg = `${c.id}-${c.mensajes.length}`;
+      buscando.remove();
       c.contexto = datos.contexto;              // memoria para el siguiente turno
       const hora = Date.now();
       c.mensajes.push({ rol: "bot", datos, hora });
@@ -355,51 +300,32 @@
       c.actualizada = Date.now();
       guardarConversaciones();
 
-      const m = mensajeAsistente(datos, { id: idMsg, animar: true, folio, hora });
-      dom.mensajes.append(m.nodo);
-      marcarUltimo();
-      irAbajo();
-      await escribir(m.texto);
-      m.extras.hidden = false;
-      m.acciones.hidden = false;
-      m.extras.querySelector(".sello")?.classList.add("is-stamping");   // el sello se estampa al terminar
-      const rel = m.extras.querySelector(".related");
-      if (rel) rel.style.animation = "fade 200ms ease";
-      seguirAbajo();
+      // Secuencia: primero el texto (ola de palabras), después la fuente y lo demás
+      const r = respuesta(datos, { folio, hora });
+      const despues = [r.fuente, r.mas, r.pie].filter(Boolean);
+      despues.forEach((n) => { n.classList.add("aparece"); n.hidden = true; });
+      bloque.cuerpo.append(...r.partes);
+      await revelar(r.texto);
+      despues.forEach((n) => { n.hidden = false; });
     } catch (err) {
-      escribiendo.remove();
-      const reintentar = el("button", { class: "btn retry", html: `${svg("reintentar")} Reintentar`,
-        onclick: () => { nodo.remove(); c.mensajes.pop(); dom.mensajes.lastElementChild?.remove(); enviar(texto); } });
-      const nodo = el("div", { class: "msg msg--bot msg--error" },
-          el("div", { class: "msg__body" },
-          el("div", { class: "msg__text" }, "No pude conectar con el servidor del asistente. ¿Sigue corriendo app_web.py?"),
-          reintentar));
-      dom.mensajes.append(nodo);
-      irAbajo();
+      buscando.remove();
+      const reintentar = el("button", { class: "boton boton--secundario", type: "button",
+        onclick: () => { bloque.nodo.remove(); c.mensajes.pop(); guardarConversaciones(); enviar(texto); } }, "Reintentar");
+      bloque.cuerpo.append(el("p", { class: "qa__error" },
+        "No pude conectar con el servidor del asistente. ¿Sigue corriendo app_web.py? "), reintentar);
       console.error(err);
     } finally {
       estado.enviando = false;
       actualizarBoton();
       pintarHistorial();
-      if (matchMedia("(pointer: fine)").matches) dom.entrada.focus();
+      if (matchMedia("(pointer: fine)").matches) dom.entrada.focus({ preventScroll: true });
     }
   }
 
-  // ---------------------------------------------------------------- Scroll
-  const cercaDelFinal = () => dom.chat.scrollHeight - dom.chat.scrollTop - dom.chat.clientHeight < 120;
-  function irAbajo() { dom.chat.scrollTo({ top: dom.chat.scrollHeight, behavior: reducirMovimiento ? "auto" : "smooth" }); }
-  function seguirAbajo() { if (cercaDelFinal()) dom.chat.scrollTop = dom.chat.scrollHeight; }
-  dom.chat.addEventListener("scroll", () => {
-    dom.topbar.classList.toggle("is-scrolled", dom.chat.scrollTop > 4);
-    dom.abajo.hidden = cercaDelFinal();
-  });
-  dom.abajo.addEventListener("click", irAbajo);
-
-  // ---------------------------------------------------------------- Composer
+  // ---------------------------------------------------------------- Campo de pregunta
   function autoAjustar() {
-    // Vacía: altura natural de una línea. Con texto: crece hasta 180 px.
     dom.entrada.style.height = "";
-    if (dom.entrada.value) dom.entrada.style.height = Math.min(dom.entrada.scrollHeight, 180) + "px";
+    if (dom.entrada.value) dom.entrada.style.height = Math.min(dom.entrada.scrollHeight, 200) + "px";
     actualizarBoton();
   }
   function actualizarBoton() { dom.enviar.disabled = estado.enviando || !dom.entrada.value.trim(); }
@@ -408,14 +334,12 @@
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(dom.entrada.value); }
   });
   dom.form.addEventListener("submit", (e) => { e.preventDefault(); enviar(dom.entrada.value); });
+  dom.nueva.addEventListener("click", nuevaConversacion);
 
-  // ---------------------------------------------------------------- Menú móvil
-  function abrirMenu() { dom.app.classList.add("menu-open"); dom.scrim.hidden = false; }
-  function cerrarMenu() { dom.app.classList.remove("menu-open"); dom.scrim.hidden = true; }
-  $("#btnMenu").addEventListener("click", abrirMenu);
-  $("#btnCerrarMenu").addEventListener("click", cerrarMenu);
-  dom.scrim.addEventListener("click", cerrarMenu);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarMenu(); });
+  // Encabezado: una línea fina aparece cuando la página ya se desplazó (indica que hay contenido arriba)
+  const alDesplazar = () => dom.cabecera.classList.toggle("con-scroll", window.scrollY > 8);
+  window.addEventListener("scroll", alDesplazar, { passive: true });
+  alDesplazar();
 
   // ---------------------------------------------------------------- Ajustes
   function guardarAjustes() { almacen.guardar("upq.ajustes", estado.ajustes); }
@@ -446,9 +370,7 @@
     if (!estado.conversaciones.length) return avisar("No hay historial");
     if (!confirm("¿Borrar todas las conversaciones de este navegador?")) return;
     estado.conversaciones = [];
-    estado.opiniones = {};
     guardarConversaciones();
-    almacen.guardar("upq.opiniones", {});
     dom.modal.close();
     nuevaConversacion();
     avisar("Historial borrado");
@@ -471,10 +393,10 @@
   // ---------------------------------------------------------------- Inicio
   function pintarSugerencias() {
     dom.sugerencias.replaceChildren(...SUGERENCIAS.map((g) =>
-      el("section", { class: "indice__grupo" },
-        el("h3", { class: "indice__titulo" }, g.grupo),
-        el("ul", { class: "indice__lista" }, g.preguntas.map((p) =>
-          el("li", {}, el("button", { class: "q", onclick: () => enviar(p) }, p)))))));
+      el("div", { class: "temas__grupo" },
+        el("h3", { class: "temas__titulo" }, g.grupo),
+        el("ul", { class: "temas__lista" }, g.preguntas.map((p) =>
+          el("li", {}, el("button", { class: "temas__pregunta", type: "button", onclick: () => enviar(p) }, p)))))));
   }
 
   async function cargarInfo() {
@@ -483,12 +405,17 @@
       estado.info = await res.json();
       $("#txtAlgoritmo").textContent = estado.info.algoritmo;
       $("#txtUmbralRec").textContent = estado.info.umbral.toFixed(2);
-      const dl = (k, v) => el("div", {}, el("dt", {}, k), el("dd", {}, v));
-      $("#infoModelo").replaceChildren(el("dl", { style: "display:contents" },
-        dl("Algoritmo", estado.info.algoritmo),
-        dl("Intenciones", String(estado.info.intenciones.length)),
-        dl("Fragmentos oficiales", String(estado.info.fragmentos)),
-        dl("Umbral de búsqueda", estado.info.umbral_busqueda.toFixed(2))));
+      for (const n of document.querySelectorAll("[data-info]")) {
+        const v = { intenciones: estado.info.intenciones.length, fragmentos: estado.info.fragmentos,
+                    algoritmo: estado.info.algoritmo }[n.dataset.info];
+        if (v != null) n.textContent = String(v).replace("Regresión", "regresión");
+      }
+      const dato = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
+      $("#infoModelo").replaceChildren(
+        ...dato("Algoritmo", estado.info.algoritmo),
+        ...dato("Temas", String(estado.info.intenciones.length)),
+        ...dato("Fragmentos oficiales", String(estado.info.fragmentos)),
+        ...dato("Umbral de búsqueda", estado.info.umbral_busqueda.toFixed(2)));
       pintarUmbral();
     } catch {
       $("#txtAlgoritmo").textContent = "sin conexión";
@@ -500,7 +427,4 @@
   pintarHistorial();
   autoAjustar();
   cargarInfo();
-  $("#btnNueva").addEventListener("click", nuevaConversacion);
-  $("#btnNuevaTop").addEventListener("click", nuevaConversacion);
-  dom.entrada.focus();
 })();
