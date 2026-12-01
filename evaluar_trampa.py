@@ -54,6 +54,14 @@ def es_correcto(esperada: str, a: dict) -> str:
         return "sí" if accion in ("privado", "limite") else "no"
     if esperada == "limite":
         return "sí" if accion in ("limite", "privado", "no_responder") else "no"
+    if esperada.startswith("relacionada:"):
+        # Pregunta ambigua: vale responder ese tema o pedir aclaración, pero SOLO ofreciendo ese tema
+        tema = esperada.split(":", 1)[1]
+        if accion in ("responder", "verificar"):
+            return "sí" if a["intencion"] == tema else "no"
+        if accion in ("confirmar", "aclarar"):
+            return "sí" if tema in (a.get("opciones") or [a["intencion"]]) else "no"
+        return "no"
     if "+" in esperada:
         return "sí" if accion == "multiple" and set(esperada.split("+")) <= set(a["intenciones"]) else "no"
     permitidas = set(esperada.split("|"))

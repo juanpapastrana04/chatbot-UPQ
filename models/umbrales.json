@@ -1,12 +1,12 @@
 {
-  "responder": 0.52,
-  "confirmar": 0.21,
-  "similitud": 0.26,
-  "fuera_de_tema": 0.24,
-  "datos_personales": 0.31,
+  "responder": 0.47,
+  "confirmar": 0.26,
+  "similitud": 0.3,
+  "fuera_de_tema": 0.27,
+  "datos_personales": 0.27,
   "algoritmo": "SVM",
-  "f1_cv": 0.599,
-  "f1_prueba": 0.637,
-  "intenciones": 20,
-  "preguntas": 649
+  "f1_cv": 0.643,
+  "f1_prueba": 0.732,
+  "intenciones": 22,
+  "preguntas": 704
 }

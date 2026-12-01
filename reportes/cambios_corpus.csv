@@ -1,0 +1,89 @@
+cambio,pregunta,antes,despues,motivo
+reetiqueta,¿Cuál es el teléfono de la universidad?,informacion_general,contacto_universidad,pide lo mismo que «¿Cuál es el teléfono de la UPQ?» (contacto)
+reetiqueta,¿Cómo puedo contactar a la UPQ?,informacion_general,contacto_universidad,pide lo mismo que «¿Cómo puedo contactar a la universidad?» (contacto)
+reetiqueta,¿Cuáles son las redes sociales de la universidad?,informacion_general,contacto_universidad,las redes oficiales están en la respuesta de contacto
+reetiqueta,¿Dónde se encuentra ubicada la UPQ?,informacion_general,ubicacion_instalaciones,pide lo mismo que «¿Dónde está ubicada la universidad?» (ubicación)
+reetiqueta,¿Cuál es la dirección de la universidad?,informacion_general,ubicacion_instalaciones,la dirección postal es información de ubicación
+reetiqueta,¿Dónde puedo consultar la ubicación de la universidad?,contacto_universidad,ubicacion_instalaciones,estaba en contacto; pide ubicación
+reetiqueta,¿Cuándo comienza el proceso de reinscripción?,proceso_inscripcion,reinscripciones,"estaba en inscripción de nuevo ingreso, pero pregunta por la REinscripción"
+reetiqueta,¿Cuándo se publican las calificaciones?,calendario_escolar,consulta_calificaciones,casi idéntica a «¿Cuándo publican las calificaciones finales?» (calificaciones)
+reetiqueta,¿Qué hago si una computadora no funciona?,laboratorios,soporte_tecnico,etiquetas cruzadas: la pregunta general es de soporte técnico
+reetiqueta,¿Qué hago si una computadora del laboratorio no funciona?,soporte_tecnico,laboratorios,etiquetas cruzadas: la que menciona el laboratorio es de laboratorios
+reetiqueta,¿Cómo puedo comunicarme con servicios escolares?,contacto_universidad,servicios_escolares,pide lo mismo que «¿Cómo puedo contactar a servicios escolares?» (servicios escolares)
+reetiqueta,¿Cómo puedo obtener mi kardex?,consulta_calificaciones,servicios_escolares,pide lo mismo que «¿Cómo puedo solicitar mi kardex?» (servicios escolares)
+reetiqueta,¿La universidad ofrece apoyo para transporte?,solicitud_becas,transporte_escolar,"estaba en becas, pero pregunta por el transporte"
+reetiqueta,¿Cómo puedo consultar mi carga académica?,reinscripciones,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Dónde puedo consultar los grupos disponibles?,reinscripciones,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Cómo puedo seleccionar mis materias?,reinscripciones,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Puedo cambiar de grupo después de reinscribirme?,reinscripciones,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Cómo puedo solicitar una modificación de mi horario?,reinscripciones,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Dónde puedo consultar mi horario?,proceso_inscripcion,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Puedo cambiar mi grupo al inscribirme?,proceso_inscripcion,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Cómo puedo obtener mi carga académica?,proceso_inscripcion,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Puedo cambiarme de grupo?,servicios_escolares,grupos_y_horarios,grupos/horarios/carga estaban repartidos en 4 intenciones
+reetiqueta,¿Cuál es el horario de clases?,calendario_escolar,grupos_y_horarios,el horario de clases depende del grupo (no es una fecha del calendario)
+reetiqueta,¿A qué hora comienza el turno matutino?,calendario_escolar,grupos_y_horarios,el horario de clases depende del grupo (no es una fecha del calendario)
+reetiqueta,¿A qué hora termina el turno vespertino?,calendario_escolar,grupos_y_horarios,el horario de clases depende del grupo (no es una fecha del calendario)
+pregunta_nueva,¿Qué rutas de transporte tiene la UPQ?,,transporte_escolar,intención nueva
+pregunta_nueva,¿La universidad tiene transporte escolar?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Cómo solicito el transporte de la universidad?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Cuánto cuesta el transporte escolar?,,transporte_escolar,intención nueva
+pregunta_nueva,¿A qué hora pasa el camión de la UPQ?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Dónde pasa el transporte de la universidad?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Qué paradas tiene la ruta 1?,,transporte_escolar,intención nueva
+pregunta_nueva,¿El camión pasa por Pedro Escobedo?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Hay transporte en el turno vespertino?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Cuándo se solicita el transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Cómo se asignan los lugares del transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Qué pasa si no salgo en el sorteo del transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Dónde pago el transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Qué necesito para subir al camión?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Puedo cambiar de ruta de transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Me reembolsan el transporte si ya no lo uso?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Cuántas personas caben en el camión de la UPQ?,,transporte_escolar,intención nueva
+pregunta_nueva,horario del camión de la universidad,,transporte_escolar,intención nueva
+pregunta_nueva,rutas del transporte institucional,,transporte_escolar,intención nueva
+pregunta_nueva,¿Hay camión que pase por Bernardo Quintana?,,transporte_escolar,intención nueva
+pregunta_nueva,¿A qué hora llega el camión a la UPQ?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Hay ruta por Boulevard de las Américas?,,transporte_escolar,intención nueva
+pregunta_nueva,transporte escolar UPQ,,transporte_escolar,intención nueva
+pregunta_nueva,¿Cómo me inscribo al transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Dónde veo las paradas del transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿El transporte tiene lista de espera?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Qué es la credencial de transporte?,,transporte_escolar,intención nueva
+pregunta_nueva,¿Dónde veo mi horario de clases?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Cómo doy de alta mis materias?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Cuándo es el alta y baja de materias?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Dónde consulto los grupos del cuatrimestre?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Cómo elijo mi grupo?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Qué hago si no veo mi carga académica?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Cómo armo mi horario si soy irregular?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Cómo doy de baja una materia?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Dónde aparece mi carga académica?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Qué grupos hay disponibles este cuatrimestre?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿En qué turno puedo estudiar?,,grupos_y_horarios,intención nueva
+pregunta_nueva,horario de mis clases,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Cómo cambio mi horario?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Quién me ayuda a definir mi carga si soy irregular?,,grupos_y_horarios,intención nueva
+pregunta_nueva,¿Qué es la UPQ?,,informacion_general,completar 25 preguntas
+pregunta_nueva,información general de la Politécnica de Querétaro,,informacion_general,completar 25 preguntas
+pregunta_nueva,¿Quién dirige la UPQ?,,informacion_general,completar 25 preguntas
+pregunta_nueva,¿La Politécnica de Querétaro es una universidad pública?,,informacion_general,completar 25 preguntas
+pregunta_nueva,cuéntame sobre la Universidad Politécnica de Querétaro,,informacion_general,completar 25 preguntas
+pregunta_nueva,¿Cuándo me reinscribo?,,reinscripciones,completar 25 preguntas
+pregunta_nueva,requisitos de reinscripción,,reinscripciones,completar 25 preguntas
+pregunta_nueva,¿Cuánto tiempo tengo para reinscribirme?,,reinscripciones,completar 25 preguntas
+pregunta_nueva,¿Qué pasa si debo materias y quiero reinscribirme?,,reinscripciones,completar 25 preguntas
+pregunta_nueva,¿Cuándo empieza el cuatrimestre de enero?,,calendario_escolar,completar 25 preguntas
+pregunta_nueva,fechas del calendario escolar,,calendario_escolar,completar 25 preguntas
+pregunta_nueva,¿Cuándo salimos de vacaciones de invierno?,,calendario_escolar,completar 25 preguntas
+pregunta_nueva,¿Cuándo termina el cuatrimestre de septiembre?,,calendario_escolar,completar 25 preguntas
+pregunta_nueva,¿Cuándo inicia la solicitud de becas?,,solicitud_becas,completar 25 preguntas
+respuesta_corregida,,informacion_general,informacion_general,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,proceso_inscripcion,proceso_inscripcion,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,grupos_y_horarios,grupos_y_horarios,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,consulta_calificaciones,consulta_calificaciones,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,transporte_escolar,transporte_escolar,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,laboratorios,laboratorios,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,soporte_tecnico,soporte_tecnico,se quitaron datos no verificados y se marcó lo pendiente de validación oficial
+respuesta_corregida,,correo_institucional,correo_institucional,se quitaron datos no verificados y se marcó lo pendiente de validación oficial

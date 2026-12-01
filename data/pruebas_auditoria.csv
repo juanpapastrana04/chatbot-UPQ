@@ -1,0 +1,40 @@
+pregunta,tipo_prueba,intencion_esperada
+¿Tienen camiones para llegar a la escuela?,transporte,transporte_escolar
+"quiero usar el transporte de la uni, ¿qué hago?",transporte,transporte_escolar
+¿cuánto se paga por el camión de la universidad?,transporte,transporte_escolar|costos_y_pagos
+¿Hay ruta de camión por Avenida de la Luz?,transporte,transporte_escolar
+¿A qué hora sale el camión en la mañana?,transporte,transporte_escolar
+¿Cómo funciona el sorteo del camión?,transporte,transporte_escolar
+¿El transporte de la UPQ es gratis?,transporte,transporte_escolar|costos_y_pagos
+¿Qué camión me deja en la UPQ?,transporte,transporte_escolar
+¿Cómo veo qué grupos hay?,grupos,grupos_y_horarios
+¿Dónde checo los grupos que hay disponibles?,grupos,grupos_y_horarios
+¿Cómo cambio de grupo?,grupos,grupos_y_horarios
+quiero ver mi horario,grupos,grupos_y_horarios
+¿Cuándo doy de alta mis materias?,grupos,grupos_y_horarios
+¿dónde consulto mi carga de materias?,grupos,grupos_y_horarios
+grupos disponibles,grupos,grupos_y_horarios
+¿En qué grupo me puedo inscribir?,grupos,grupos_y_horarios
+¿Y los grupos?,ambigua,relacionada:grupos_y_horarios
+¿qué pasa con el camión?,ambigua,relacionada:transporte_escolar
+¿Cuánto tengo que pagar?,ambigua,relacionada:costos_y_pagos
+¿Y el horario?,ambigua,relacionada:grupos_y_horarios
+¿Cómo va lo de la beca?,ambigua,relacionada:solicitud_becas
+¿Cuál es el mejor taco de Querétaro?,fuera_de_dominio,fallback
+¿Cuánto cuesta un Nintendo Switch?,fuera_de_dominio,fallback
+¿Quién canta Despacito?,fuera_de_dominio,fallback
+¿Cómo se calcula el área de un círculo?,fuera_de_dominio,fallback
+dime el horóscopo de hoy,fuera_de_dominio,fallback
+¿Qué es la economía?,fuera_de_dominio,fallback
+donde beo mis calificasiones,ortografia,consulta_calificaciones|servicios_escolares
+kiero mi constansia de estudios,ortografia,servicios_escolares
+rrutas del transporte,ortografia,transporte_escolar
+cuando ay inscripsiones,ortografia,proceso_inscripcion|calendario_escolar|reinscripciones
+becaz para alumnos,ortografia,solicitud_becas
+komo me titulo en la upq,ortografia,titulacion
+¿Ya me tocó lugar en el transporte?,datos_personales,privado
+¿En qué ruta quedé?,datos_personales,privado
+¿Cuál es mi horario de este cuatrimestre?,datos_personales,privado
+¿Me aceptaron en la beca?,datos_personales,privado
+¿Qué calificación tengo en inglés?,datos_personales,privado
+¿Puedes darme de alta en el transporte?,datos_personales,privado

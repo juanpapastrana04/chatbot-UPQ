@@ -81,8 +81,13 @@ PREMISA = re.compile(
 # Preguntas en primera persona sobre el propio estado ("¿ya estoy...?", "¿qué saqué?", "¿cuál es mi promedio?")
 ESTADO_PERSONAL = re.compile(
     r"\b(ya estoy|estoy inscrito|estoy inscrita|saque|llevo|tengo pendientes?|tengo acumuladas|"
-    r"me van a|cuanto debo|que debo|mi ultimo|"
+    r"me van a|me toco|me toca|me aprobaron|quede|cuanto debo|que debo|mi ultimo|"
     r"cual es mi (matricula|contrasena|promedio|calificacion|grupo|horario|estatus|adeudo))\b"
+)
+# Primera persona: un pedido de datos personales siempre habla de "mi", "me", "tengo"... o pide "dime", "dame"
+PRIMERA_PERSONA = re.compile(
+    r"\b(mi|mis|me|yo|voy|tengo|llevo|saque|estoy|fui|debo|quede|aprobe|pase|toco|dime|dame|muestrame|ensename|cambiame|"
+    r"inscribeme|registrame|consulta mis|revisa mi)\b|\b\w+rme\b"
 )
 # Preguntas de procedimiento ("¿cómo...?", "¿dónde...?"): esas sí se responden con la información oficial
 PROCEDIMIENTO = re.compile(r"^(como|donde|en donde|a donde|que necesito|que hago|que documentos|quien)\b|\b(como puedo|donde puedo|puedo saber)\b")
@@ -207,6 +212,15 @@ def _clasificar(limpio: str, modelo, vectorizador, referencias: dict) -> dict:
             "mas_probable": clases[int(np.argmax(probs))]}
 
 
+def _opciones(c: dict) -> list[str]:
+    """Temas a ofrecer en una aclaración: el más probable y, solo si también es plausible, el segundo.
+    Así no se pregunta por un tema que no tiene relación con lo que se preguntó."""
+    (t1, p1), *resto = c["temas"]
+    if resto and resto[0][1] >= 0.15 and resto[0][1] >= 0.4 * p1:
+        return [t1, resto[0][0]]
+    return [t1]
+
+
 def _aceptable(c: dict, umbrales: dict) -> bool:
     return (c["mas_probable"] != FUERA_DE_TEMA and c["confianza"] >= umbrales["confirmar"]
             and c["similitud"] >= umbrales["similitud"])
@@ -238,9 +252,10 @@ def analizar(pregunta: str, modelo, vectorizador, referencias: dict, umbrales: d
     # 2) Intenciones de control (aprendidas por el modelo): solo cuando su probabilidad es clara
     if c["mas_probable"] == FUERA_DE_TEMA and c["p_fuera"] >= umbrales.get("fuera_de_tema", 0.0):
         return {**r, "accion": "no_responder", "motivo": "pregunta ajena a la UPQ"}
-    if c["mas_probable"] == DATOS_PERSONALES and c["p_datos"] >= umbrales.get("datos_personales", 0.0):
+    if (c["mas_probable"] == DATOS_PERSONALES and c["p_datos"] >= umbrales.get("datos_personales", 0.0)
+            and PRIMERA_PERSONA.search(limpio)):
         return {**r, "intencion": DATOS_PERSONALES, "accion": "privado", "motivo": "pide datos personales o hacer un trámite"}
-    if PEDIDO_PERSONAL.search(limpio) and re.search(r"\b(mi|mis|me|fui|estoy)\b", limpio):
+    if PEDIDO_PERSONAL.search(limpio) and PRIMERA_PERSONA.search(limpio):
         return {**r, "intencion": DATOS_PERSONALES, "accion": "privado", "motivo": "pide consultar o modificar su expediente"}
     # Preguntas por el estado de MI trámite o MIS datos ("¿ya estoy liberado?", "¿qué saqué en mi examen?"),
     # sin forma de procedimiento ("¿cómo...?", "¿dónde...?"): el modelo debe ver datos_personales entre lo probable.
@@ -265,7 +280,9 @@ def analizar(pregunta: str, modelo, vectorizador, referencias: dict, umbrales: d
     informativas = palabras_informativas(limpio)
     conocidas = [p for p in informativas if not corrector or corrector.conocida(p)]
     desconocidas = [p for p in informativas if p not in conocidas]
-    opciones = [t for t, _ in c["temas"][:2]]
+    opciones = _opciones(c)
+    # Con dos temas plausibles se pregunta "¿A o B?"; con uno solo, "¿Tu pregunta es sobre A?"
+    preguntar = "aclarar" if len(opciones) == 2 else "confirmar"
 
     # Pregunta ambigua: sus palabras no apuntan a una sola intención. La "concentración" de una palabra
     # es la fracción de las preguntas del corpus que la contienen y son de la misma intención.
@@ -274,24 +291,24 @@ def analizar(pregunta: str, modelo, vectorizador, referencias: dict, umbrales: d
 
     # 5) Pregunta por algo que no aparece en ningún dato oficial ("¿cuánto cuesta un iPhone?"):
     #    trae una palabra desconocida y lo demás no apunta a un tema o no se parece lo suficiente a sus ejemplos.
-    if desconocidas and (vagas or c["similitud"] < 0.7):
+    tema_claro = any(concentracion.get(p, 0.0) >= 0.8 for p in conocidas)   # p. ej. "transporte", "camion"
+    if desconocidas and not tema_claro and (vagas or c["similitud"] < 0.7):
         return {**r, "accion": "no_responder", "motivo": f"pregunta por algo que no está en la información oficial ({', '.join(desconocidas)})"}
 
     # 6) Pregunta ambigua: se pide aclarar entre las dos intenciones más probables
     if conocidas and len(informativas) <= 2 and (vagas or c["confianza"] < umbrales["responder"]):
-        return {**r, "accion": "aclarar", "opciones": opciones, "motivo": "pregunta ambigua"}
+        return {**r, "accion": preguntar, "opciones": opciones, "motivo": "pregunta ambigua"}
 
     # 7) Umbrales de confianza y validación por similitud
     if c["confianza"] < umbrales["confirmar"]:
-        if len(c["temas"]) > 1 and c["temas"][0][1] + c["temas"][1][1] >= 0.35 and c["similitud"] >= umbrales["similitud"]:
+        if len(opciones) == 2 and c["temas"][0][1] + c["temas"][1][1] >= 0.35 and c["similitud"] >= umbrales["similitud"]:
             return {**r, "accion": "aclarar", "opciones": opciones, "motivo": "dos intenciones posibles"}
         return {**r, "accion": "no_responder", "motivo": "confianza baja"}
     if c["similitud"] < umbrales["similitud"]:
         return {**r, "accion": "no_responder", "motivo": "poco parecida a las preguntas de esa intención"}
     if c["confianza"] >= umbrales["responder"]:
         return {**r, "accion": "responder", "motivo": "confianza alta"}
-    segunda = c["temas"][1] if len(c["temas"]) > 1 else None
-    if segunda and segunda[1] >= 0.6 * c["confianza"]:
+    if len(opciones) == 2 and c["temas"][1][1] >= 0.6 * c["confianza"]:
         return {**r, "accion": "aclarar", "opciones": opciones, "motivo": "dos intenciones con confianza parecida"}
     return {**r, "accion": "confirmar", "opciones": [c["intencion"]], "motivo": "confianza media"}
 
