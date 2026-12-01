@@ -191,7 +191,6 @@ python app.py
 Abre **http://localhost:7860** en el navegador (tarda unos segundos en arrancar).
 
 - Escribe una pregunta (aunque tenga faltas de ortografía) o elige una de las preguntas frecuentes. Cada respuesta termina con su fuente oficial; si no hay información oficial, lo dice en rojo.
-- Cada respuesta indica su origen: **Respuesta oficial** (intención), **Encontrado en documentos oficiales** (búsqueda) o **Sin coincidencias** (fallback), con liga al documento de upq.mx.
 - Si un documento responde la pregunta con más detalle (por ejemplo, el horario exacto de una ruta), se cita directamente en la respuesta. Los demás aparecen en **Más información de documentos oficiales**.
 - **Ajustes** (botón ‹ arriba a la derecha): umbral de confianza, “Mostrar detalles técnicos” (intención, confianza y similitud de cada respuesta, útil para la revisión) y datos del modelo.
 - Modo claro u oscuro según el sistema; también se puede forzar con `http://localhost:7860/?__theme=light` o `?__theme=dark`.
