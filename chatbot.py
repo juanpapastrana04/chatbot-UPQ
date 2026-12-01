@@ -178,11 +178,146 @@ def limpiar_texto(texto: str) -> str:
 
 
 # --------------------------------------------------------------------------
+# Procesamiento de lenguaje natural (PLN)
+#
+# Las preguntas reales no se parecen al corpus: traen saludos ("hola buenas tardes,
+# queria saber..."), abreviaturas ("q", "xq", "cuatri") y faltas de ortografia
+# ("vaja", "constansia", "inscripsiones"). Antes de clasificar, la pregunta pasa por:
+#   1. limpiar_texto          minusculas, sin acentos ni signos
+#   2. normalizar_texto       abreviaturas y lenguaje coloquial -> forma estandar
+#   3. quitar_cortesia        saludos y relleno que no dicen el tema
+#   4. Corrector.corregir     ortografia contra el vocabulario oficial (clave fonetica
+#                             del espanol + distancia de edicion)
+#   5. aplicar_sinonimos      modismos -> palabra oficial ("el mero mero" -> "el rector")
+#   6. raiz (stemming)        "reinscribirme" y "reinscripcion" comparten raiz: sirve para
+#                             saber si una palabra ya es conocida aunque cambie su forma
+# --------------------------------------------------------------------------
+COLOQUIAL = {
+    "q": "que", "k": "que", "ke": "que", "qe": "que", "xq": "porque", "pq": "porque", "porq": "porque",
+    "x": "por", "d": "de", "tmb": "tambien", "tb": "tambien", "tmbn": "tambien", "porfa": "por favor",
+    "porfavor": "por favor", "plis": "por favor", "pls": "por favor", "cuatri": "cuatrimestre",
+    "cuatris": "cuatrimestres", "uni": "universidad", "info": "informacion", "pa": "para", "pal": "para el",
+    "ps": "pues", "ay": "hay", "aki": "aqui", "toy": "estoy", "sta": "esta", "mñn": "manana", "hrs": "horas",
+    "hr": "hora", "min": "minutos", "prof": "profesor", "profe": "profesor", "dir": "director",
+    "uaq": "uaq", "upq": "upq", "ing": "ingenieria", "lic": "licenciatura", "tel": "telefono",
+    "cel": "celular", "num": "numero", "mat": "materia", "calif": "calificacion", "califs": "calificaciones",
+    "repro": "reprobe", "repe": "repetir", "ago": "hago", "aser": "hacer", "aora": "ahora", "nc": "nc", "etc": "etc",
+}
+
+# Saludos y frases de relleno al inicio: no dicen de que tema se pregunta
+_CORTESIA = (
+    r"hola+s?|holi+|buen[oa]s?(?: dias| tardes| noches)?|buen dia|que onda|que tal|oye|oiga|disculpa|disculpe|"
+    r"perdon(?: la molestia)?|perdona|una pregunta|tengo una (?:duda|pregunta)|una duda|amigo|bot|asistente|"
+    r"(?:quisiera|queria|quiero|me gustaria) saber|(?:me )?(?:podrias|puedes|podria|puede) (?:decir|decirme|ayudar|ayudarme)(?: con)?|"
+    r"por favor|ayuda(?:me)?"
+)
+CORTESIA_INICIAL = re.compile(rf"^(?:(?:{_CORTESIA})\b\s*)+")
+
+STOPWORDS = set(
+    "de la el los las un una unos unas y o u a en por para con sin del al que se me mi mis tu tus te lo le les "
+    "es son soy fue ser como cual cuales donde cuando cuanto cuanta cuantos cuantas este esta estos estas eso "
+    "esto hay ya muy mas pero si no yo nos su sus".split()
+)
+
+try:
+    from nltk.stem.snowball import SnowballStemmer
+    _STEMMER = SnowballStemmer("spanish")
+except ImportError:          # sin nltk el sistema funciona igual, solo sin raices
+    _STEMMER = None
+
+
+def normalizar_texto(texto: str) -> str:
+    """limpiar_texto + abreviaturas y lenguaje coloquial a su forma estandar ("q" -> "que")."""
+    return " ".join(COLOQUIAL.get(p, p) for p in limpiar_texto(texto).split())
+
+
+# Sinonimos y modismos -> palabra que usan los documentos oficiales
+SINONIMOS = [
+    (re.compile(r"\b(?:el )?mero mero\b"), "el rector"),
+    (re.compile(r"\b(?:pausar|pauso|congelar|congelo)\b"), "baja temporal"),
+    (re.compile(r"\bcolegiatura\b"), "costo de reinscripcion"),
+    (re.compile(r"\b(?:practicas profesionales|practicas)\b"), "estadias"),
+    (re.compile(r"\bextraordinario\b"), "etc extraordinario"),
+    (re.compile(r"\b(?:trone|tronaron|truene|reprobaron)\b"), "reprobe"),
+]
+
+
+def aplicar_sinonimos(texto: str) -> str:
+    """Cambia modismos por la palabra de los documentos oficiales ("el mero mero" -> "el rector")."""
+    for patron, reemplazo in SINONIMOS:
+        texto = patron.sub(reemplazo, texto)
+    return texto
+
+
+def quitar_cortesia(texto: str) -> str:
+    """Quita saludos y relleno del inicio ("hola buenas, queria saber cuanto cuesta..." ->
+    "cuanto cuesta..."). Si no queda nada con contenido, devuelve el texto como estaba
+    (asi "hola" sigue siendo un saludo)."""
+    resto = CORTESIA_INICIAL.sub("", texto).strip()
+    if any(len(p) >= 4 and p not in STOPWORDS for p in resto.split()):
+        return resto
+    return texto
+
+
+def raiz(palabra: str) -> str:
+    """Raiz de la palabra (stemming de Snowball para espanol): reprobe, repruebo -> reprob."""
+    return _STEMMER.stem(palabra) if _STEMMER else palabra
+
+
+def clave_fonetica(palabra: str) -> str:
+    """Como suena en espanol: "vaja" y "baja", "constansia" y "constancia" dan la misma clave."""
+    p = palabra.replace("ch", "0").replace("qu", "k").replace("ll", "y").replace("h", "")
+    p = re.sub(r"c([ei])", r"s\1", p)
+    p = p.replace("c", "k").replace("z", "s").replace("v", "b").replace("w", "u")
+    p = re.sub(r"(.)\1+", r"\1", p)      # letras repetidas: "holaaa" -> "hola"
+    return p
+
+
+class Corrector:
+    """Corrige palabras desconocidas usando el vocabulario del corpus y los documentos oficiales.
+
+    1) Clave fonetica igual a la de una palabra conocida ("nesesito" -> "necesito").
+    2) Si no, la palabra conocida mas parecida por distancia de edicion (difflib), solo si
+       es muy parecida (>= 0.8) y de largo similar ("questa" -> "cuesta").
+    Las palabras que no se parecen a nada se dejan igual: asi la puerta de entrada puede
+    detectar que se pregunta por algo sin informacion oficial ("wifi").
+    """
+
+    MIN_LARGO = 4
+    PARECIDO_MINIMO = 0.8
+
+    def __init__(self, vocabulario: set[str]):
+        self.vocabulario = vocabulario
+        self.raices = {raiz(p) for p in vocabulario}
+        self.por_clave: dict[str, str] = {}
+        for p in sorted(vocabulario, key=len):
+            self.por_clave.setdefault(clave_fonetica(p), p)
+        self._lista = sorted(vocabulario)
+
+    def conocida(self, palabra: str) -> bool:
+        return palabra in self.vocabulario or raiz(palabra) in self.raices
+
+    def corregir_palabra(self, palabra: str) -> str:
+        if len(palabra) < self.MIN_LARGO or palabra.isdigit() or self.conocida(palabra):
+            return palabra
+        por_sonido = self.por_clave.get(clave_fonetica(palabra))
+        if por_sonido:
+            return por_sonido
+        import difflib
+        candidatas = [p for p in self._lista if abs(len(p) - len(palabra)) <= 1 and len(p) >= self.MIN_LARGO]
+        cerca = difflib.get_close_matches(palabra, candidatas, n=1, cutoff=self.PARECIDO_MINIMO)
+        return cerca[0] if cerca else palabra
+
+    def corregir(self, texto: str) -> str:
+        return " ".join(self.corregir_palabra(p) for p in texto.split())
+
+
+# --------------------------------------------------------------------------
 # Clasificador de intenciones
 # --------------------------------------------------------------------------
 def probabilidades(texto: str, modelo, vectorizador) -> dict:
     """Probabilidad de cada clase (intenciones y, si existe, la clase de rechazo)."""
-    x = vectorizador.transform([limpiar_texto(texto)])
+    x = vectorizador.transform([normalizar_texto(texto)])
 
     if hasattr(modelo, "predict_proba"):
         probs = modelo.predict_proba(x)[0]
@@ -230,7 +365,7 @@ def buscar(texto: str, buscador: dict, k: int = 3):
     vector TF-IDF por fragmento y la etiqueta = posicion del fragmento. Sus k vecinos
     mas cercanos son los fragmentos mas parecidos; similitud = 1 - distancia coseno.
     """
-    q = buscador["vectorizador"].transform([limpiar_texto(texto)])
+    q = buscador["vectorizador"].transform([normalizar_texto(texto)])
     distancias, filas = buscador["knn"].kneighbors(q, n_neighbors=k)
     # filas -> filas de entrenamiento; etiquetas[fila] -> fragmento al que pertenece
     etiquetas = buscador["etiquetas"]
@@ -258,7 +393,8 @@ class Chatbot:
         textos = list(corpus["texto"]) + list(corpus["respuesta"].dropna()) + [
             f"{f['titulo']} {f.get('palabras_clave', '')} {f['texto']}" for f in self.buscador["fragmentos"]
         ]
-        self.vocabulario = {p for t in textos for p in limpiar_texto(t).split()}
+        self.vocabulario = {p for t in textos for p in normalizar_texto(t).split()}
+        self.corrector = Corrector(self.vocabulario)
 
         fuentes = pd.read_csv(data_dir / "fuentes_intenciones.csv").fillna("")
         self.fuentes = {
@@ -272,6 +408,11 @@ class Chatbot:
         self.umbral_rechazo_alto = float(getattr(self.modelo, "umbral_rechazo_alto_", UMBRAL_RECHAZO_ALTO_POR_DEFECTO))
         self.algoritmo = getattr(self.modelo, "nombre_algoritmo_", type(self.modelo).__name__)
 
+    def comprender(self, texto: str) -> str:
+        """Procesamiento de lenguaje natural de la pregunta antes de clasificarla:
+        normaliza, quita saludos/relleno y corrige la ortografia contra el vocabulario oficial."""
+        return aplicar_sinonimos(self.corrector.corregir(quitar_cortesia(normalizar_texto(texto))))
+
     # ------------------------------------------------------------------
     # Punto de entrada: pregunta + memoria de la conversacion
     # ------------------------------------------------------------------
@@ -283,6 +424,7 @@ class Chatbot:
         """
         umbral = self.umbral if umbral is None else umbral
         ctx = _validar_contexto(contexto)
+        texto = self.comprender(texto)
         intencion, confianza, p_rechazo = clasificar(texto, self.modelo, self.vectorizador)
 
         # 0) Puerta de entrada: si la pregunta no es de la UPQ, se dice que no se tiene esa
@@ -399,7 +541,7 @@ class Chatbot:
         # Ninguna palabra con contenido se conoce y ningun documento se parece ("jajaja", "asdfgh"):
         # no hay de que responder, aunque el clasificador diga otra cosa por parecido de letras.
         contenido = [p for p in limpio.split() if len(p) >= 4]
-        if contenido and all(p not in self.vocabulario for p in contenido) \
+        if contenido and all(not self.corrector.conocida(p) for p in contenido) \
                 and resultados[0]["similitud"] < self.umbral_busqueda:
             return MENSAJE_FUERA_DE_TEMA
         if p_rechazo < self.umbral_rechazo:
@@ -417,7 +559,7 @@ class Chatbot:
         # Zona dudosa: hace falta evidencia para responder.
         # Una palabra que no aparece en ningun lado (corpus ni documentos), como "wifi",
         # indica que se pregunta por algo de lo que no hay informacion oficial.
-        if any(len(p) >= 4 and p not in self.vocabulario for p in limpio.split()):
+        if any(len(p) >= 4 and not self.corrector.conocida(p) for p in limpio.split()):
             return MENSAJE_FUERA_DE_TEMA
         if documento_fuerte or confianza >= CONFIANZA_DUDOSA or seguimiento_con_documento:
             return None

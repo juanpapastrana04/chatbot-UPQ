@@ -88,6 +88,9 @@ dime la hora,vida_diaria
 ¿en qué mes estamos?,vida_diaria
 ¿a qué hora es el partido?,vida_diaria
 ¿cuántos días faltan para navidad?,vida_diaria
+¿Dónde compro un coche usado?,compras_precios
+quiero vender mi moto,compras_precios
+¿Cuánto cuesta un auto nuevo?,compras_precios
 ¿Cuánto cuesta un Samsung Galaxy?,compras_precios
 precio del euro hoy,compras_precios
 ¿Cuánto cuesta un boleto de avión a Cancún?,compras_precios

@@ -9,7 +9,7 @@ Material para preparar la revisión presencial (3 y 4 de diciembre). La defensa 
 | Tiempo | Quién | Qué decir y mostrar |
 |---|---|---|
 | 0:00 – 1:00 | Integrante A | **Problema y objetivo.** Los alumnos preguntan lo mismo una y otra vez (costos, transporte, titulación) y la información está dispersa en PDFs de upq.mx. Hicimos un chatbot que clasifica la pregunta con aprendizaje supervisado y responde con información oficial, todo local. |
-| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 29 intenciones × 30 variantes = 870 frases (incluye reinscripción, recursamiento, ETC, qué hacer si repruebas, bajas, credencial, pagos, contraseñas, posgrado…), con respuesta oficial por intención y costos del portal de transparencia, más 221 preguntas fuera de tema para la clase de rechazo. Base de conocimiento de 66 fragmentos de documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
+| 1:00 – 2:30 | Integrante A | **Datos.** Corpus de 29 intenciones × 30 variantes = 870 frases (incluye reinscripción, recursamiento, ETC, qué hacer si repruebas, bajas, credencial, pagos, contraseñas, posgrado…), con respuesta oficial por intención y costos del portal de transparencia, más 224 preguntas fuera de tema para la clase de rechazo. Base de conocimiento de 66 fragmentos de documentos oficiales. Mostrar `data/corpus_upq.csv` y la gráfica de variantes por intención (sección 1 del notebook). |
 | 2:30 – 4:30 | Integrante B | **Modelo.** Limpieza → split 80/20 estratificado → TF-IDF de caracteres → 4 algoritmos con GridSearchCV. Mostrar la tabla de resultados y la gráfica de hiperparámetros (sección 5). |
 | 4:30 – 6:00 | Integrante C | **Evaluación y elección.** Matrices de confusión, análisis de errores, por qué Regresión logística (sección 6 y 7). Umbral de confianza y zonas de rechazo (secciones 7.1 y 7.2). Auditoría de preguntas fuera de tema (sección 10). |
 | 6:00 – 8:00 | Integrante C | **Demo en vivo** (ver guion abajo). |
@@ -34,17 +34,18 @@ Activar antes **Ajustes → Mostrar detalles técnicos**, para que se vea la int
 
 | Dato | Valor |
 |---|---|
-| Intenciones / frases | 29 / 870 (30 por intención) + 221 de `fuera_de_tema` = 1,091 |
-| Split | 80 % train (872) / 20 % test (219), estratificado, `random_state=42` |
+| Intenciones / frases | 29 / 870 (30 por intención) + 224 de `fuera_de_tema` = 1,094 |
+| Split | 80 % train (874) / 20 % test (219), estratificado, `random_state=42` |
 | TF-IDF | Fragmentos de caracteres de 2 a 5 letras (`char_wb`), `sublinear_tf=True` |
 | Palabras vs caracteres | F1 en validación cruzada: 0.72 con palabras vs 0.79 con caracteres |
-| Vocabulario TF-IDF | 8,053 términos (fragmentos) |
-| Regresión logística (elegida) | F1 CV **0.814 ± 0.027** · F1 test 0.830 · C = 100 |
-| SVM lineal | F1 CV 0.802 ± 0.034 · F1 test **0.832** · C = 3 |
-| Naive Bayes | F1 CV 0.732 · F1 test 0.692 · alpha = 0.03 |
-| KNN | F1 CV 0.701 · F1 test 0.703 · k = 9, ponderado por distancia |
+| Vocabulario TF-IDF | 8,083 términos (fragmentos) |
+| PLN en preguntas reales | 64/74 (86 %) sin PLN → **70/74 (95 %)** con PLN |
+| Regresión logística (elegida) | F1 CV **0.811 ± 0.009** · F1 test 0.817 · C = 100 |
+| SVM lineal | F1 CV 0.806 ± 0.017 · F1 test **0.827** · C = 10 |
+| Naive Bayes | F1 CV 0.730 · F1 test 0.701 · alpha = 0.03 |
+| KNN | F1 CV 0.692 · F1 test 0.694 · k = 9, ponderado por distancia |
 | Umbral de confianza | 0.35 |
-| Zonas de rechazo (prob. de `fuera_de_tema`) | dudosa ≥ 0.20 · alta ≥ 0.70 |
+| Zonas de rechazo (prob. de `fuera_de_tema`) | dudosa ≥ 0.20 · alta ≥ 0.75 |
 | Auditoría (sección 10) | 21/21 ajenas, 5/5 conversaciones tramposas, 4/4 UPQ sin información, 16/16 válidas respondidas, 20/20 preguntas de alumno a la intención correcta |
 | Buscador (KNN coseno) | 66 fragmentos · top-1 92 %, top-3 100 % · umbral de similitud 0.18 |
 | Costos oficiales | reinscripción $5,279 · admisión $1,869 · constancia $97 · kárdex $129 · certificado parcial $833 · credencial $208 · transporte $1,396 |
@@ -98,7 +99,7 @@ Prueba varios valores del hiperparámetro de cada algoritmo (por ejemplo, C = 0.
 Si la confianza de la intención predicha es menor a 0.35, no se da la respuesta de esa intención (se busca en documentos o se dice que no hay información). El umbral se eligió en el notebook comparando la confianza de aciertos y errores. La confianza se **normaliza** sin contar la clase de rechazo, para que el umbral tenga la misma escala.
 
 ### Clase de rechazo y preguntas fuera de tema
-Un clasificador siempre elige una de sus clases; sin protección, “¿qué hora es?” se respondería como `horarios`. Por eso hay una clase más, `fuera_de_tema`, entrenada con 221 preguntas ajenas (aprendizaje supervisado; los asistentes comerciales la llaman *out of scope*). Su probabilidad define tres zonas: **baja** (< 0.20) → flujo normal; **dudosa** (0.20–0.70) → solo se responde con evidencia (intención muy segura, documento muy parecido o seguimiento del tema anterior); **alta** (≥ 0.70) → “no tengo esa información”, salvo un documento oficial muy parecido o un seguimiento que responde un documento del tema anterior. Encima hay reglas explícitas: otras instituciones, hora o fecha actual, pedidos dañinos, frases sin ninguna palabra conocida (“jajaja”) y palabras que no aparecen en ningún dato oficial (“wifi”).
+Un clasificador siempre elige una de sus clases; sin protección, “¿qué hora es?” se respondería como `horarios`. Por eso hay una clase más, `fuera_de_tema`, entrenada con 224 preguntas ajenas (aprendizaje supervisado; los asistentes comerciales la llaman *out of scope*). Su probabilidad define tres zonas: **baja** (< 0.20) → flujo normal; **dudosa** (0.20–0.75) → solo se responde con evidencia (intención muy segura, documento muy parecido o seguimiento del tema anterior); **alta** (≥ 0.75) → “no tengo esa información”, salvo un documento oficial muy parecido o un seguimiento que responde un documento del tema anterior. Encima hay reglas explícitas: otras instituciones, hora o fecha actual, pedidos dañinos, frases sin ninguna palabra conocida (“jajaja”) y palabras que no aparecen en ningún dato oficial (“wifi”).
 
 ### Búsqueda en documentos con KNN
 Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `KNeighborsClassifier` con distancia coseno encuentra el fragmento más cercano a la pregunta (eso es la “predicción”) y sus 2 siguientes vecinos se muestran como relacionados. **Distancia coseno = 1 − similitud coseno**; como los vectores TF-IDF están normalizados, la similitud coseno es el producto punto.
@@ -107,14 +108,14 @@ Cada fragmento de la base de conocimiento es una **clase con un ejemplo**. Un `K
 
 ## 4. Preguntas probables del profesor
 
-**¿Por qué eligieron Regresión logística si el SVM tuvo un F1 en test un poco mayor (0.832 vs 0.830)?**
-Fijamos el criterio antes de ver el test: el F1 en validación cruzada, donde gana la Regresión logística (0.814 ± 0.027 vs 0.802 ± 0.034, además con menor desviación). La validación cruzada es más confiable: usa las 872 frases de entrenamiento en 5 particiones, mientras que en el test cada intención tiene solo 6 frases (los dos modelos tienen exactamente 37 errores de 219). Además, la Regresión logística da probabilidades directamente, que es lo que usan el umbral y las zonas de rechazo. Siendo honestos, los dos son prácticamente equivalentes; cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`). Preferimos respetar el criterio para no “elegir mirando el test”.
+**¿Por qué eligieron Regresión logística si el SVM tuvo un F1 en test un poco mayor (0.827 vs 0.817)?**
+Fijamos el criterio antes de ver el test: el F1 en validación cruzada, donde gana la Regresión logística (0.811 ± 0.009 vs 0.806 ± 0.017, además con la menor desviación). La validación cruzada es más confiable: usa las 874 frases de entrenamiento en 5 particiones, mientras que en el test cada intención tiene solo 6 frases (la diferencia es de 2 errores: 40 vs 42 de 219). Además, la Regresión logística da probabilidades directamente, que es lo que usan el umbral y las zonas de rechazo. Siendo honestos, los dos son prácticamente equivalentes; cambiar de modelo es una sola línea del notebook (`NOMBRE_ELEGIDO`). Preferimos respetar el criterio para no “elegir mirando el test”.
 
 **¿Por qué Naive Bayes y KNN salieron peor?**
 Naive Bayes supone que los términos son independientes; con fragmentos de caracteres eso es muy falso (`titu`, `titul` y `itul` siempre aparecen juntos), así que cuenta varias veces la misma evidencia. KNN depende de las frases más parecidas; con frases cortas y palabras genéricas como “la upq”, los vecinos lo arrastran a la intención equivocada.
 
 **¿Cómo saben que no hay sobreajuste?**
-La validación cruzada da 0.814 ± 0.027 y el test 0.830: resultados muy parecidos. Si hubiera sobreajuste, el test se desplomaría frente a la validación cruzada.
+La validación cruzada da 0.811 ± 0.009 y el test 0.817: resultados muy parecidos. Si hubiera sobreajuste, el test se desplomaría frente a la validación cruzada.
 
 **¿Cuáles son los errores más comunes?**
 Despedidas cortas (“cuídate”, “muy amable”) que el modelo marca como `fuera_de_tema`, y temas que de verdad se mezclan: `etc` ↔ `recursamiento` (las dos sirven para acreditar una materia reprobada), `carreras` ↔ `cambio_carrera` y `costos` ↔ `tramites_constancias` (“¿cuánto cuesta el kárdex?”). La clase `fuera_de_tema` es la más difícil porque agrupa preguntas de cualquier tema ajeno. Fue un intercambio deliberado: preferimos que el asistente diga “no tengo esa información” antes que responder algo equivocado. La auditoría de la sección 10 muestra el resultado del sistema completo: rechaza todas las preguntas ajenas probadas sin dejar de responder las válidas.
@@ -133,6 +134,9 @@ Con una auditoría (sección 10) de preguntas que no se usaron para entrenar: 21
 
 **¿Cuánto cuesta recursar o presentar un ETC?**
 Ese monto no está publicado: el portal de transparencia lista los costos de trámites (reinscripción $5,279, constancia $97, kárdex $129, certificado parcial $833…), pero no el de recursamiento ni el de ETC, y el Reglamento de Estudios y el catálogo de ingresos no están en línea (sus ligas dan 404). El asistente explica qué son, las fechas y pasos de la convocatoria de reinscripción, que el monto sale en la referencia que genera el SII y que no hay reembolsos. No inventa la cifra.
+
+**¿Qué procesamiento de lenguaje natural usan?**
+Antes de clasificar, la pregunta pasa por `Chatbot.comprender`: normalización (limpieza y diccionario de abreviaturas: “q”, “xq”, “cuatri”), eliminación de saludos y relleno (“hola buenas, quería saber…”), corrección ortográfica contra el vocabulario oficial con una **clave fonética del español** (b/v, c/s/z, qu/k, h muda) y **distancia de edición**, sinónimos y modismos (“el mero mero” → “el rector”) y *stemming* Snowball en español (NLTK) para reconocer palabras conocidas aunque cambie su forma. Lo medimos con 74 preguntas escritas como alumno que no están en el corpus: 86 % sin PLN → 95 % con PLN. Probamos también usar raíces como variables del modelo y no mejoró la validación cruzada (0.811 vs 0.813, dentro de la desviación), así que el PLN se aplica a la pregunta, que es donde están los errores reales.
 
 **¿Qué responde si un alumno reprobó?**
 La intención `reprobar` explica las dos opciones (recursar o ETC), que se gestionan al inicio del cuatrimestre con la Dirección de Programa Educativo, y las reglas de la convocatoria: para reinscribirse se necesita tener acreditado al menos el 50 % de la carga y no haber acumulado 3 NC en la misma materia.

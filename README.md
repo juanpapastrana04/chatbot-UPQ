@@ -31,13 +31,15 @@ upq-chatbot/
 │   ├── corpus_persona_*.csv      # partes del corpus de cada integrante
 │   ├── base_conocimiento.csv     # 66 fragmentos de documentos oficiales de la UPQ
 │   ├── fuentes_intenciones.csv   # documento oficial de cada intención
-│   └── fuera_de_tema.csv         # 221 preguntas que NO se deben responder (clase de rechazo)
+│   └── fuera_de_tema.csv         # 224 preguntas que NO se deben responder (clase de rechazo)
 ├── models/
 │   ├── modelo.pkl                # clasificador elegido (Regresión logística)
 │   ├── vectorizador.pkl          # TF-IDF del clasificador
 │   └── buscador.pkl              # TF-IDF + KNN de la base de conocimiento
 ├── notebooks/
 │   └── entrenamiento.ipynb       # ciclo de vida completo del modelo
+├── tests/
+│   └── preguntas_reales.py       # 74 preguntas escritas como alumno: mide el sistema con y sin PLN
 ├── docs/
 │   └── defensa.md                # guía para la revisión presencial
 ├── static/                       # avatar e interfaz web extra (HTML, CSS, JS)
@@ -219,7 +221,7 @@ limpiar_texto()                  "¿Cuánto cuesta?" → "cuanto cuesta"
 PUERTA DE ENTRADA: ¿se puede responder con información de la UPQ?
    · reglas: otra institución, hora/fecha actual, pedidos dañinos, texto vacío ──► "no tengo esa información"
    · ninguna palabra conocida y ningún documento parecido ("jajaja") ──► "no tengo esa información"
-   · prob. fuera de tema ≥ 0.70 (zona alta)   ──► "no tengo esa información" (salvo documento muy parecido
+   · prob. fuera de tema ≥ 0.75 (zona alta)   ──► "no tengo esa información" (salvo documento muy parecido
                                                    o seguimiento del tema anterior)
    · prob. fuera de tema ≥ 0.20 (zona dudosa) ──► solo con evidencia (intención ≥ 0.60, documento muy
                                                    parecido o seguimiento del tema anterior); palabra
@@ -243,8 +245,8 @@ PUERTA DE ENTRADA: ¿se puede responder con información de la UPQ?
 
 Un clasificador de intenciones **siempre** elige alguna de sus clases: sin protección, “¿qué hora es?” se respondería como `horarios` y “becas de la UNAM” como `becas`. Para que el asistente diga claramente **“no tengo esa información”**:
 
-1. **Clase de rechazo `fuera_de_tema`** (aprendizaje supervisado): se entrena con 221 preguntas en `data/fuera_de_tema.csv` (conocimiento general, tareas, entretenimiento, compras, otras universidades, política, salud, programación, frases sin sentido y preguntas de la UPQ sin información oficial). Es la técnica estándar de los asistentes conversacionales (*out of scope*).
-2. **Tres zonas de decisión** según su probabilidad (sección 7.2 del notebook): baja → flujo normal; dudosa (≥ 0.20) → solo se responde con evidencia; alta (≥ 0.70) → se rechaza, salvo que un documento oficial sea muy parecido (“perdí mi credencial”) o sea un seguimiento que responde un documento del tema anterior (“¿y las fotos?”).
+1. **Clase de rechazo `fuera_de_tema`** (aprendizaje supervisado): se entrena con 224 preguntas en `data/fuera_de_tema.csv` (conocimiento general, tareas, entretenimiento, compras, otras universidades, política, salud, programación, frases sin sentido y preguntas de la UPQ sin información oficial). Es la técnica estándar de los asistentes conversacionales (*out of scope*).
+2. **Tres zonas de decisión** según su probabilidad (sección 7.2 del notebook): baja → flujo normal; dudosa (≥ 0.20) → solo se responde con evidencia; alta (≥ 0.75) → se rechaza, salvo que un documento oficial sea muy parecido (“perdí mi credencial”) o sea un seguimiento que responde un documento del tema anterior (“¿y las fotos?”).
 3. **Reglas explícitas** para huecos que el modelo no cubre: otras instituciones (UNAM, IPN, UAQ, Tec…), la hora o fecha actual, pedidos dañinos (“hackear”), frases sin ninguna palabra conocida (“jajaja”) y palabras que no aparecen en ningún dato oficial (“wifi”).
 4. **La memoria no se usa ni cambia** cuando la pregunta es ajena: “¿y el clima?” después de hablar del camión ya no responde del transporte, y “dame más detalles de la segunda guerra mundial” no amplía el tema anterior.
 
@@ -257,6 +259,24 @@ Un clasificador de intenciones **siempre** elige alguna de sus clases: sin prote
 | Preguntas de la UPQ sin información oficial (cafetería, alberca, wifi…) | **4/4** |
 | Preguntas válidas de la UPQ (para comprobar que no se rechaza de más) | **16/16** se responden |
 | Preguntas de alumno redactadas de otra forma (“¿Cómo hago para volver a llevar una materia?”, “si saqué NC en física, ¿qué sigue?”, “¿Cuánto vale una constancia?”…) | **20/20** llegan a la intención correcta |
+
+### Procesamiento de lenguaje natural (PLN)
+
+Los alumnos no escriben como el corpus: saludan antes de preguntar, abrevian y tienen faltas de ortografía. Antes de clasificar, `Chatbot.comprender` (en `chatbot.py`) procesa la pregunta:
+
+| Paso | Técnica | Ejemplo |
+|---|---|---|
+| 1 | Normalización: limpieza + diccionario de lenguaje coloquial | “ke ago si repruebo” → “que hago si repruebo” |
+| 2 | Quitar saludos y relleno del inicio | “hola buenas tardes, quería saber cuánto cuesta…” → “cuanto cuesta…” |
+| 3 | Corrección ortográfica contra el vocabulario oficial: **clave fonética del español** (b/v, c/s/z, qu/k, h muda) y **distancia de edición** | “como me doy de vaja” → “como me doy de baja”; “nesesito una constansia” → “necesito una constancia” |
+| 4 | Sinónimos y modismos | “¿quién es el mero mero?” → “¿quién es el rector?” |
+| 5 | *Stemming* (raíces Snowball en español, NLTK) | “reinscribirme” y “reinscripción” se reconocen como la misma palabra conocida |
+
+Una palabra que no se parece a nada del vocabulario oficial (“wifi”) no se “corrige”: así la puerta de entrada detecta que no hay información oficial. En `tests/preguntas_reales.py` hay 74 preguntas escritas como las escribe un alumno (no están en el corpus): **sin PLN se responden bien 64 (86 %); con PLN, 70 (95 %)**. Las raíces también se probaron como variables del modelo (sección 2.1 del notebook) y no mejoran la validación cruzada, por eso el PLN se aplica a la pregunta y no al entrenamiento.
+
+```bash
+python tests/preguntas_reales.py
+```
 
 ### Memoria de conversación
 
@@ -272,16 +292,16 @@ La interfaz lo indica con “↪ Entendí que sigues hablando del tema anterior�
 
 ### Resultados
 
-**Clasificador:** 1,091 frases (870 de 29 intenciones + 221 de `fuera_de_tema`), test de 219 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
+**Clasificador:** 1,094 frases (870 de 29 intenciones + 224 de `fuera_de_tema`), test de 219 (20 %). Hiperparámetros elegidos con `GridSearchCV` (validación cruzada de 5 particiones sobre train).
 
 | Modelo | Mejor hiperparámetro | F1 validación cruzada | Accuracy | Precisión (macro) | Recall (macro) | F1 test (macro) |
 |---|---|---|---|---|---|---|
-| **Regresión logística** | C = 100 | **0.814 ± 0.027** | 0.831 | 0.857 | 0.819 | 0.830 |
-| SVM lineal (calibrado) | C = 3 | 0.802 ± 0.034 | 0.831 | 0.847 | 0.828 | **0.832** |
-| Naive Bayes multinomial | alpha = 0.03 | 0.732 ± 0.044 | 0.699 | 0.698 | 0.715 | 0.692 |
-| KNN | k = 9, ponderado | 0.701 ± 0.024 | 0.689 | 0.713 | 0.738 | 0.703 |
+| **Regresión logística** | C = 100 | **0.811 ± 0.009** | 0.808 | 0.828 | 0.815 | 0.817 |
+| SVM lineal (calibrado) | C = 10 | 0.806 ± 0.017 | 0.817 | 0.839 | 0.826 | **0.827** |
+| Naive Bayes multinomial | alpha = 0.03 | 0.730 ± 0.010 | 0.703 | 0.705 | 0.730 | 0.701 |
+| KNN | k = 9, ponderado | 0.692 ± 0.021 | 0.689 | 0.704 | 0.733 | 0.694 |
 
-**Modelo elegido: Regresión logística.** Tiene el mejor F1 en validación cruzada (0.814, y con menor desviación), el criterio definido antes de ver el test. En test queda prácticamente empatada con el SVM (0.830 vs 0.832; 37 errores cada uno de 219): cada intención tiene solo 6 frases de test y un error mueve el F1 ~0.01, así que la validación cruzada es más confiable. Además da probabilidades directamente, que es lo que usan el umbral y las zonas de rechazo.
+**Modelo elegido: Regresión logística.** Tiene el mejor F1 en validación cruzada (0.811, y la menor desviación: ±0.009), el criterio definido antes de ver el test. En test el SVM queda apenas arriba (0.827 vs 0.817; 40 vs 42 errores de 219): cada intención tiene solo 6 frases de test y un error mueve el F1 ~0.01, así que la validación cruzada es más confiable. Además da probabilidades directamente, que es lo que usan el umbral y las zonas de rechazo.
 
 **Buscador (KNN):** con 24 preguntas de prueba, el fragmento correcto sale primero en el 92 % de los casos y entre los 3 primeros en el 100 %. Con umbral de similitud 0.18, el 90 % de las preguntas fuera de tema van al fallback.
 
