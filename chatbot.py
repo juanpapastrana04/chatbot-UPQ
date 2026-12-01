@@ -66,6 +66,14 @@ VOCABULARIO_ATRIBUTO = {
     "contacto": "telefono extension correo contacto informes",
     "calendario_escolar": "fecha fechas periodo cuando dia",
 }
+PATRONES_ATRIBUTO = (
+    ("calendario_escolar", re.compile(r"\b(cuando|fecha|fechas|plazo|hasta que dia|limite)\b")),
+    ("costos", re.compile(r"\b(cuanto|costo|cuesta|precio|cobran|vale)\b")),
+    ("horarios", re.compile(r"\b(hora|horario|horarios)\b")),
+    ("ubicacion", re.compile(r"\b(donde|direccion)\b")),
+    ("contacto", re.compile(r"\b(telefono|correo|extension|contacto)\b")),
+)
+MAX_PALABRAS_SEGUIMIENTO_ATRIBUTO = 6
 
 # Temas de la base de conocimiento que amplian cada intencion (para "dame mas detalles")
 TEMAS_POR_INTENCION = {
@@ -317,7 +325,12 @@ class Chatbot:
 
             # B1) "¿y cuánto cuesta?" / "¿y a qué hora?": atributo del tema anterior.
             #     Se busca en los documentos de ese tema con la pregunta combinada.
-            if seguimiento and intencion in INTENCIONES_ATRIBUTO and ctx["temas"]:
+            atributo = intencion if intencion in INTENCIONES_ATRIBUTO else None
+            if seguimiento and atributo is None \
+                    and len(limpiar_texto(texto).split()) <= MAX_PALABRAS_SEGUIMIENTO_ATRIBUTO:
+                atributo = atributo_por_palabras(texto)      # "¿y hasta cuándo pago?" -> fecha
+            if seguimiento and atributo and ctx["temas"]:
+                intencion = atributo
                 # Se busca con la frase nueva + el vocabulario del atributo, dentro de los temas anteriores
                 # (como ya se limita al tema, basta la mitad del umbral de similitud)
                 consulta = f"{texto} {VOCABULARIO_ATRIBUTO[intencion]}"
@@ -516,6 +529,19 @@ class Chatbot:
 def contexto_vacio() -> dict:
     """Memoria al iniciar una conversacion."""
     return {"pregunta": "", "intencion": "", "temas": [], "fuente": None, "mostrados": []}
+
+
+def atributo_por_palabras(texto: str) -> str | None:
+    """Atributo que pide un seguimiento corto por sus palabras: "¿y hasta cuándo pago?" -> fecha.
+
+    Sirve cuando el clasificador manda la frase a otro tema (p. ej. `pagos_sii` por "pago")
+    aunque en realidad pregunta un dato del tema anterior. La fecha va primero porque
+    "¿hasta cuándo pago?" pregunta una fecha, no un precio.
+    """
+    for atributo, patron in PATRONES_ATRIBUTO:
+        if patron.search(limpiar_texto(texto)):
+            return atributo
+    return None
 
 
 def es_seguimiento(texto: str) -> bool:
