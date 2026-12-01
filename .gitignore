@@ -19,3 +19,6 @@ Thumbs.db
 desktop.ini
 
 # OJO: models/*.pkl SI se suben, son parte de la entrega
+
+# Notas de diseno (Impeccable)
+.impeccable/

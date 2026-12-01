@@ -39,43 +39,44 @@ except FileNotFoundError as e:
 # --------------------------------------------------------------------------
 # Formato de las respuestas
 # --------------------------------------------------------------------------
-ETIQUETAS = {
-    "intencion": ("oficial", "✓ Respuesta oficial"),
-    "busqueda": ("doc", "🔎 Encontrado en documentos oficiales"),
-    "fallback": ("fallback", "⚠ Sin información"),
-    "fuera_de_tema": ("fallback", "🚫 Fuera de tema"),
-    "detalles": ("doc", "📚 Más detalles del tema"),
+# Sello de cada respuesta: de dónde sale la información, o que no hay información oficial
+SELLOS = {
+    "intencion": ("azul", "Respuesta oficial"),
+    "busqueda": ("azul", "Documento oficial"),
+    "detalles": ("azul", "Documento oficial"),
+    "fallback": ("rojo", "Sin información oficial"),
+    "fuera_de_tema": ("rojo", "Sin información oficial"),
 }
 
 SUGERENCIAS = [
-    ("🎓", "¿Qué carreras ofrece la UPQ?"),
-    ("🚌", "¿A qué hora pasa la ruta de Pedro Escobedo?"),
-    ("💳", "¿Cuánto cuesta la reinscripción?"),
-    ("📝", "Reprobé una materia, ¿qué hago?"),
-    ("🪪", "Perdí mi credencial, ¿qué hago?"),
-    ("📅", "¿Cuándo son las vacaciones de invierno?"),
+    "¿Qué carreras ofrece la UPQ?",
+    "¿Cuánto cuesta la reinscripción?",
+    "Reprobé una materia, ¿qué hago?",
+    "¿A qué hora pasa la ruta de Pedro Escobedo?",
+    "Perdí mi credencial, ¿qué hago?",
+    "¿Cuándo son las vacaciones de invierno?",
 ]
 
 
 def texto_respuesta(d: dict, detalles: bool) -> str:
-    """Arma el Markdown principal de la respuesta: etiqueta, texto, fuente y detalles técnicos."""
+    """Arma el Markdown de la respuesta: texto, citas, sello de la fuente y detalles técnicos."""
     partes = []
     es_cortesia = d["tipo"] == "intencion" and d["intencion"] in ("saludo", "despedida", "mas_detalles")
-    if not es_cortesia:
-        clase, etiqueta = ETIQUETAS[d["tipo"]]
-        partes.append(f'<span class="upq-badge upq-badge--{clase}">{etiqueta}</span>')
     if d.get("uso_contexto"):
-        partes.append("_↪ Entendí que sigues hablando del tema anterior._")
+        partes.append("_Seguí con el tema anterior._")
     if d["tipo"] in ("busqueda", "detalles") and d.get("titulo"):
         partes.append(f"**{d['titulo']}**")
     partes.append(d["respuesta"])
     # Fragmentos muy parecidos a la pregunta: se muestran directo, como cita del documento
     for r in d["relacionados"]:
         if r.get("destacado"):
-            partes.append(f"> **📍 {r['titulo']}**\n>\n> {r['texto']}\n>\n> — [{r['fuente_titulo']}]({r['fuente_url']})")
-    if d["fuentes"]:
-        fuentes = " · ".join(f"[{f['titulo']}]({f['url']})" for f in d["fuentes"])
-        partes.append(f"📄 **Fuente:** {fuentes}")
+            partes.append(f"> **{r['titulo']}**\n>\n> {r['texto']}\n>\n> — [{r['fuente_titulo']}]({r['fuente_url']})")
+    if not es_cortesia:
+        color, etiqueta = SELLOS[d["tipo"]]
+        fuentes = "".join(
+            f'<a href="{f["url"]}" target="_blank" rel="noopener">{f["titulo"]}</a>' for f in d["fuentes"]
+        )
+        partes.append(f'<span class="upq-sello upq-sello--{color}"><b>{etiqueta}</b>{fuentes}</span>')
     if d.get("restantes"):
         partes.append(f"_Escribe «más detalles» para ver más ({d['restantes']} disponibles)._")
     if detalles:
@@ -97,7 +98,7 @@ def mensaje_relacionados(d: dict) -> gr.ChatMessage | None:
         f"**{r['titulo']}**\n\n{r['texto']}\n\n[{r['fuente_titulo']}]({r['fuente_url']})"
         for r in otros
     )
-    metadata = {"title": f"📚 Más información de documentos oficiales ({len(otros)})", "status": "done"}
+    metadata = {"title": f"Más información de documentos oficiales ({len(otros)})", "status": "done"}
     return gr.ChatMessage(role="assistant", content=cuerpo, metadata=metadata)
 
 
@@ -145,77 +146,125 @@ AZUL_UPQ = gr.themes.Color(
     c500="#4a63c2", c600="#3149a8", c700="#233a8a", c800="#1c2f70", c900="#172659", c950="#0f1a3d",
 )
 
-TEMA = gr.themes.Soft(
+TEMA = gr.themes.Base(
     primary_hue=AZUL_UPQ,
     secondary_hue="red",
     neutral_hue="slate",
-    radius_size="lg",
-    font=["Segoe UI", "system-ui", "-apple-system", "Roboto", "sans-serif"],
+    radius_size="sm",
+    font=["Segoe UI Variable Text", "Segoe UI", "system-ui", "-apple-system", "Roboto", "sans-serif"],
     font_mono=["Cascadia Code", "Consolas", "ui-monospace", "monospace"],
 ).set(
-    body_background_fill="#f6f7fb",
-    body_background_fill_dark="#0e1120",
+    body_background_fill="#f3f5f9",
+    body_background_fill_dark="#0d1020",
+    body_text_color="#141a2e",
+    body_text_color_dark="#e8eaf4",
     block_background_fill="#ffffff",
-    block_background_fill_dark="#171b2f",
-    button_primary_background_fill="*primary_700",
-    button_primary_background_fill_hover="*primary_600",
-    button_primary_background_fill_dark="*primary_400",
-    button_primary_text_color_dark="#0e1120",
+    block_background_fill_dark="#161a2e",
+    block_border_color="#dde2ec",
+    block_border_color_dark="#272d48",
+    border_color_primary="#dde2ec",
+    border_color_primary_dark="#272d48",
+    input_background_fill="#ffffff",
+    input_background_fill_dark="#161a2e",
+    input_border_color_focus="#233a8a",
+    input_border_color_focus_dark="#93a6f2",
+    button_primary_background_fill="#233a8a",
+    button_primary_background_fill_hover="#1c2f72",
+    button_primary_background_fill_dark="#93a6f2",
+    button_primary_background_fill_hover_dark="#aebcf6",
+    button_primary_text_color="#ffffff",
+    button_primary_text_color_dark="#0d1020",
+    button_secondary_background_fill="#ffffff",
+    button_secondary_background_fill_dark="#161a2e",
+    button_secondary_border_color="#c7cedd",
+    button_secondary_border_color_dark="#363e5f",
+    link_text_color="#233a8a",
+    link_text_color_dark="#93a6f2",
+    color_accent_soft="#e8ecf8",
+    color_accent_soft_dark="#1d2648",
 )
 
+# "Folio oficial": banda azul UPQ arriba; cada respuesta es una hoja con el sello de su fuente.
 CSS = """
-.gradio-container { max-width: 1100px !important; margin: 0 auto !important; }
+:root { --upq-azul: #233a8a; --upq-rojo: #b3263a; --upq-tinta: #233a8a; --upq-ease: cubic-bezier(.23, 1, .32, 1); }
+.dark { --upq-tinta: #93a6f2; --upq-rojo: #f0788a; }
+.gradio-container { max-width: 1000px !important; margin: 0 auto !important; font-variant-numeric: tabular-nums; }
 footer { display: none !important; }
+::selection { background: rgba(35, 58, 138, .22); }
 
-/* Encabezado */
-#upq-header { display: flex; align-items: center; gap: 14px; padding: 6px 4px 2px; }
-#upq-header img { width: 46px; height: 46px; border-radius: 14px; box-shadow: 0 6px 18px rgba(35,58,138,.25); }
-#upq-header h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
-#upq-header p { margin: 2px 0 0; opacity: .7; font-size: .9rem; }
+/* Banda institucional */
+#upq-header { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 8px;
+  background: var(--upq-azul); color: #fff; }
+.dark #upq-header { background: #18245a; }
+#upq-header h1 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; color: #fff; }
+#upq-header p { margin: 2px 0 0; color: #c4cdf0; font-size: .88rem; }
 #upq-header .local { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: .8rem;
-  padding: 6px 12px; border-radius: 999px; background: rgba(31,122,77,.10); color: #1f7a4d; font-weight: 600; }
-#upq-header .local::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-.dark #upq-header .local { color: #5ccf95; background: rgba(92,207,149,.12); }
+  color: #c4cdf0; white-space: nowrap; }
+#upq-header .local::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #6fd6a2; }
+.upq-marca { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 8px;
+  background: #fff; color: #233a8a; font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: .04em;
+  box-shadow: inset 0 -5px 0 #b3263a; }
 
-/* Chat */
-#upq-chat { border-radius: 20px !important; }
-.upq-badge { display: inline-block; font-size: .78rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
-.upq-badge--oficial { background: #e9edf9; color: #233a8a; }
-.upq-badge--doc { background: rgba(31,122,77,.12); color: #1f7a4d; }
-.upq-badge--fallback { background: #fff4e2; color: #a15c07; }
-.dark .upq-badge--oficial { background: #1f2747; color: #9aadf5; }
-.dark .upq-badge--doc { background: rgba(92,207,149,.14); color: #5ccf95; }
-.dark .upq-badge--fallback { background: #33270f; color: #f0b45a; }
+/* Hoja de la respuesta */
+#upq-chat { border-radius: 8px !important; }
+#upq-chat .bot { border: 1px solid var(--block-border-color) !important; border-radius: 6px !important;
+  box-shadow: 0 1px 2px rgba(18, 26, 56, .06) !important; }
+#upq-chat .user { border-radius: 14px 14px 4px 14px !important; }
+#upq-chat .bot blockquote { border-left: 0 !important; margin: 10px 0 !important; padding: 10px 14px !important;
+  background: var(--color-accent-soft); border-radius: 4px; }
+
+/* Sello de la fuente (firma visual): se estampa al aparecer */
+.upq-sello { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px;
+  padding: 5px 12px; border: 1.5px solid var(--upq-tinta); border-radius: 4px; color: var(--upq-tinta);
+  transform: rotate(-1deg); transform-origin: left center; animation: upq-sello 220ms var(--upq-ease) both; }
+.upq-sello--rojo { border-color: var(--upq-rojo); color: var(--upq-rojo); }
+.upq-sello b { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.upq-sello a { color: inherit !important; font-size: .82rem; font-weight: 600; text-decoration: none; }
+.upq-sello a + a::before { content: "· "; }
+@media (hover: hover) and (pointer: fine) { .upq-sello a:hover { text-decoration: underline; } }
+@keyframes upq-sello { from { opacity: 0; transform: rotate(-3deg) scale(1.06); } to { opacity: 1; transform: rotate(-1deg) scale(1); } }
 
 /* Bienvenida */
-.upq-welcome { text-align: center; padding: 8px 12px; }
-.upq-welcome img { display: block; margin: 0 auto; width: 64px; height: 64px; border-radius: 20px; box-shadow: 0 12px 32px rgba(35,58,138,.28); }
-.upq-foot { text-align: center; font-size: .8rem; opacity: .7; }
-.upq-welcome h2 { margin: 16px 0 6px; font-size: 1.7rem; font-weight: 650; letter-spacing: -.02em; }
-.upq-welcome h2 span { background: linear-gradient(90deg, #233a8a, #b3263a); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.dark .upq-welcome h2 span { background: linear-gradient(90deg, #7d95f0, #ef6b7e); -webkit-background-clip: text; background-clip: text; }
-.upq-welcome p { opacity: .7; margin: 0 auto; max-width: 520px; }
+.upq-welcome { padding: 8px 12px; max-width: 620px; margin: 0 auto; }
+.upq-welcome .upq-marca { width: 48px; height: 48px; font-size: 14px; }
+.upq-welcome h2 { margin: 18px 0 8px; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; }
+.upq-welcome p { color: var(--body-text-color-subdued); margin: 0; }
+.upq-foot { text-align: center; font-size: .8rem; color: var(--body-text-color-subdued); }
+
+/* Botones: respuesta al presionar */
+button { transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--upq-ease) !important; }
+button:active { transform: scale(.97); }
+#upq-nueva { white-space: nowrap; }
 
 /* Panel de ajustes */
-#upq-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.upq-dato { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: rgba(35,58,138,.06); }
-.dark .upq-dato { background: rgba(125,149,240,.10); }
-.upq-dato span { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; font-weight: 600; }
+#upq-info { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--block-border-color); }
+.upq-dato { display: grid; gap: 2px; padding: 10px 2px; border-bottom: 1px solid var(--block-border-color); }
+.upq-dato span { font-size: .78rem; color: var(--body-text-color-subdued); }
 .upq-dato strong { font-size: .95rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .upq-sello { animation: upq-fade 150ms ease both; }
+  button:active { transform: none; }
+}
+@keyframes upq-fade { from { opacity: 0; } }
+@media (max-width: 640px) {
+  #upq-header { padding: 12px 14px; }
+  #upq-header .local { display: none; }
+}
 """
 
 BIENVENIDA = f"""
 <div class="upq-welcome">
-  <img src="/gradio_api/file={AVATAR}" alt="">
-  <h2><span>Hola</span>, ¿en qué te puedo ayudar?</h2>
-  <p>Pregúntame sobre carreras, trámites, transporte, becas, titulación y más.
-     Respondo con información oficial de upq.mx.</p>
+  <span class="upq-marca" aria-hidden="true">UPQ</span>
+  <h2>¿En qué te puedo ayudar?</h2>
+  <p>Pregúntame sobre carreras, costos, reinscripción, qué hacer si repruebas, trámites, transporte y más.
+     Cada respuesta lleva el sello del documento oficial de donde sale.</p>
 </div>
 """
 
 ENCABEZADO = f"""
 <div id="upq-header">
-  <img src="/gradio_api/file={AVATAR}" alt="Logo UPQ">
+  <span class="upq-marca" aria-hidden="true">UPQ</span>
   <div>
     <h1>Asistente UPQ</h1>
     <p>Universidad Politécnica de Querétaro · Servicios estudiantiles</p>
@@ -244,14 +293,14 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
     pendiente = gr.State("")   # pregunta enviada que se está respondiendo
 
     with gr.Sidebar(label="Ajustes", open=False, position="right"):
-        gr.Markdown("### ⚙️ Ajustes")
+        gr.Markdown("### Ajustes")
         umbral = gr.Slider(
             0.0, 1.0, value=bot.umbral, step=0.05, label="Umbral de confianza",
             info="Si el clasificador tiene menos confianza, se busca en documentos oficiales o se pide reformular.",
         )
         detalles = gr.Checkbox(False, label="Mostrar detalles técnicos",
                                info="Intención, confianza y similitud en cada respuesta.")
-        gr.Markdown("### 🧠 Modelo")
+        gr.Markdown("### Modelo")
         gr.HTML(f'<div id="upq-info">{INFO_MODELO}</div>')
 
     chat = gr.Chatbot(
@@ -259,7 +308,7 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         show_label=False,
         avatar_images=(None, AVATAR),
         placeholder=BIENVENIDA,
-        examples=[{"text": t, "display_text": f"{icono}  {t}"} for icono, t in SUGERENCIAS],
+        examples=[{"text": t} for t in SUGERENCIAS],
         buttons=["copy"],
         layout="bubble",
         scale=1,
@@ -272,7 +321,7 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
             show_label=False, container=False, scale=8, max_lines=6, max_length=500,
             submit_btn=True, autofocus=True,
         )
-        nueva = gr.Button("🗑️ Nueva", scale=0, min_width=110, variant="secondary")
+        nueva = gr.Button("Nueva conversación", scale=0, min_width=190, variant="secondary", elem_id="upq-nueva")
 
     gr.HTML(
         '<p class="upq-foot">El asistente puede equivocarse. Verifica la información importante en '

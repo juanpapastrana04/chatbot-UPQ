@@ -50,6 +50,7 @@
     externo: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     basura: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     reintentar: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   };
   const svg = (nombre) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS[nombre]}</svg>`;
 
@@ -201,21 +202,31 @@
     return el("div", { class: "msg msg--user" }, el("div", { class: "msg__bubble" }, texto));
   }
 
-  const BADGES = {
-    intencion: { clase: "badge--oficial", icono: "check", texto: "Respuesta oficial" },
-    busqueda: { clase: "badge--doc", icono: "buscar", texto: "Encontrado en documentos" },
-    fallback: { clase: "badge--fallback", icono: "alerta", texto: "Sin información" },
-    fuera_de_tema: { clase: "badge--fallback", icono: "alerta", texto: "Fuera de tema" },
-    detalles: { clase: "badge--doc", icono: "doc", texto: "Más detalles del tema" },
+  // Sello de cada respuesta: de dónde sale la información (o que no hay información oficial)
+  const SELLOS = {
+    intencion: { texto: "Respuesta oficial" },
+    busqueda: { texto: "Documento oficial" },
+    detalles: { texto: "Documento oficial" },
+    fallback: { texto: "Sin información oficial", rojo: true },
+    fuera_de_tema: { texto: "Sin información oficial", rojo: true },
   };
+
+  function selloDe(d) {
+    const s = SELLOS[d.tipo];
+    const cortesia = d.tipo === "intencion" && ["saludo", "despedida", "mas_detalles"].includes(d.intencion);
+    if (!s || cortesia) return null;
+    const fuentes = (d.fuentes || []).map((f) =>
+      el("a", { class: "source", href: f.url, target: "_blank", rel: "noopener", title: `Abrir ${f.titulo} en upq.mx` },
+        el("span", {}, f.titulo), el("i", { html: svg("externo"), "aria-hidden": "true" })));
+    return el("div", { class: "sello" + (s.rojo ? " sello--rojo" : "") },
+      el("span", { class: "sello__tipo" }, s.texto), ...fuentes);
+  }
 
   /** Crea el mensaje del asistente. Devuelve { nodo, texto, extras } para poder animarlo. */
   function mensajeAsistente(d, { id, animar }) {
-    const badge = BADGES[d.tipo];
-    const sinBadge = d.tipo === "intencion" && ["saludo", "despedida", "mas_detalles"].includes(d.intencion);
     const texto = el("div", { class: "msg__text" });
     let html = "";
-    if (d.uso_contexto) html += `<p class="context-note">↪ Entendí que sigues hablando del tema anterior.</p>`;
+    if (d.uso_contexto) html += `<p class="context-note">Seguí con el tema anterior.</p>`;
     if ((d.tipo === "busqueda" || d.tipo === "detalles") && d.titulo) html += `<span class="doc-title">${escapar(d.titulo)}</span>`;
     html += formatear(d.respuesta);
     if (d.restantes) html += `<p class="context-note">Escribe «más detalles» para ver más (${d.restantes} disponibles).</p>`;
@@ -223,11 +234,8 @@
 
     const extras = el("div", { class: "msg__extras" });
 
-    if (d.fuentes && d.fuentes.length) {
-      extras.append(el("div", { class: "sources" }, d.fuentes.map((f) =>
-        el("a", { class: "source", href: f.url, target: "_blank", rel: "noopener", title: `Abrir ${f.titulo} en upq.mx` },
-          el("span", { class: "source__ico", html: svg("doc") }), el("span", {}, f.titulo)))));
-    }
+    const sello = selloDe(d);
+    if (sello) extras.append(sello);
 
     if (d.relacionados && d.relacionados.length) {
       const n = d.relacionados.length;
@@ -262,18 +270,16 @@
         } }),
       btnArriba, btnAbajo,
       estado.ajustes.detalles ? el("span", { class: "tech" }, detalleTecnico(d)) : null);
-    extras.append(acciones);
-
     const nodo = el("div", { class: `msg msg--bot msg--${d.tipo}` },
       el("div", { class: "avatar", "aria-hidden": "true" }, "UPQ"),
       el("div", { class: "msg__body" },
-        el("div", { class: "msg__meta" },
-          el("span", { class: "msg__name" }, "Asistente UPQ"),
-          !sinBadge && badge ? el("span", { class: `badge ${badge.clase}`, html: `${svg(badge.icono)}${badge.texto}` }) : null),
-        texto, extras));
+        el("div", { class: "msg__sheet" },
+          el("div", { class: "msg__meta" }, el("span", { class: "msg__name" }, "Asistente UPQ")),
+          texto, extras),
+        acciones));
 
-    if (animar) extras.hidden = true;
-    return { nodo, texto, extras };
+    if (animar) { extras.hidden = true; acciones.hidden = true; }
+    return { nodo, texto, extras, acciones };
   }
 
   function detalleTecnico(d) {
@@ -287,7 +293,8 @@
     return el("div", { class: "msg msg--bot", id: "escribiendo" },
       el("div", { class: "avatar", "aria-hidden": "true" }, "UPQ"),
       el("div", { class: "msg__body" },
-        el("div", { class: "typing", "aria-label": "El asistente está escribiendo" }, el("i"), el("i"), el("i"))));
+        el("div", { class: "msg__sheet" },
+          el("div", { class: "typing", "aria-label": "El asistente está escribiendo" }, el("i"), el("i"), el("i")))));
   }
 
   function marcarUltimo() {
@@ -349,7 +356,10 @@
       irAbajo();
       await escribir(m.texto);
       m.extras.hidden = false;
-      m.extras.style.animation = "fade .3s ease";
+      m.acciones.hidden = false;
+      m.extras.querySelector(".sello")?.classList.add("is-stamping");   // el sello se estampa al terminar
+      const rel = m.extras.querySelector(".related");
+      if (rel) rel.style.animation = "fade 200ms ease";
       seguirAbajo();
     } catch (err) {
       escribiendo.remove();
@@ -462,10 +472,10 @@
 
   function pintarSugerencias() {
     dom.sugerencias.replaceChildren(...SUGERENCIAS.map((s, i) =>
-      el("button", { class: "card", style: `animation-delay:${80 + i * 50}ms`, onclick: () => enviar(s.texto) },
-        el("span", { class: "card__icon", html: svg(s.icono) }),
-        el("span", { class: "card__tag" }, s.tag),
-        el("span", { class: "card__text" }, s.texto))));
+      el("button", { class: "q", title: s.tag, onclick: () => enviar(s.texto) },
+        el("span", { class: "q__icon", html: svg(s.icono) }),
+        el("span", { class: "q__text" }, s.texto),
+        el("span", { class: "q__go", html: svg("flecha") }))));
   }
 
   async function cargarInfo() {
