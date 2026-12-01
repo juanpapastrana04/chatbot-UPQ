@@ -326,6 +326,7 @@
   function autoAjustar() {
     dom.entrada.style.height = "";
     if (dom.entrada.value) dom.entrada.style.height = Math.min(dom.entrada.scrollHeight, 200) + "px";
+    dom.entrada.style.overflowY = dom.entrada.scrollHeight > 200 ? "auto" : "hidden";
     actualizarBoton();
   }
   function actualizarBoton() { dom.enviar.disabled = estado.enviando || !dom.entrada.value.trim(); }

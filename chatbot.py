@@ -106,9 +106,9 @@ TEMAS_POR_INTENCION = {
 }
 
 TEMAS_DISPONIBLES = (
-    "**carreras, posgrado, admisión, costos, becas, reinscripción, recursamientos, ETC, qué hacer si repruebas, bajas, "
+    "carreras, posgrado, admisión, costos, becas, reinscripción, recursamientos, ETC, qué hacer si repruebas, bajas, "
     "credencial, pagos en el SII, contraseñas, cambio de carrera, ubicación, contacto, autoridades, horarios, calendario "
-    "escolar, transporte, estacionamiento, servicio social, estadías, titulación, trámites y facturación**"
+    "escolar, transporte, estacionamiento, servicio social, estadías, titulación, trámites y facturación"
 )
 
 # Pregunta de la UPQ, pero sin informacion en el corpus ni en los documentos

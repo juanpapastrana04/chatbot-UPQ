@@ -164,6 +164,10 @@ TEMA = gr.themes.Base(
     body_background_fill_dark="#0f1222",
     body_text_color="#141a2e",
     body_text_color_dark="#e8eaf4",
+    body_text_color_subdued="#5f6781",
+    body_text_color_subdued_dark="#969db6",
+    input_placeholder_color="#5f6781",
+    input_placeholder_color_dark="#969db6",
     block_background_fill="#ffffff",
     block_background_fill_dark="#0f1222",
     block_border_color="#dde2ec",
@@ -207,9 +211,6 @@ footer { display: none !important; }
   border-bottom: 1px solid var(--upq-linea); }
 #upq-header h1 { margin: 0; font-family: var(--upq-display); font-size: 1rem; font-weight: 600; line-height: 1.2; }
 #upq-header p { margin: 1px 0 0; color: var(--body-text-color-subdued); font-size: .8rem; }
-#upq-header .local { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: .8rem;
-  color: var(--body-text-color-subdued); white-space: nowrap; }
-#upq-header .local::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3fae75; }
 .upq-marca { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 4px;
   background: #233a8a; color: #fff; font-family: var(--upq-display); font-size: 13px; font-weight: 700;
   line-height: 1; letter-spacing: .05em; box-shadow: inset 0 -5px 0 #b3263a; }
@@ -227,6 +228,14 @@ footer { display: none !important; }
   font-size: 1.45rem !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--body-text-color) !important; }
 #upq-chat .bot-row .message { font-size: 1.04rem; line-height: 1.7; }
 #upq-chat .avatar-container { display: none !important; }
+#upq-chat, #upq-chat .bubble-wrap, #upq-chat .panel-wrap, #upq-chat .wrapper { height: auto !important; max-height: none !important;
+  overflow: visible !important; }
+#upq-chat .scroll-down-button-container, #upq-chat .message-buttons, #upq-chat .message-buttons-left,
+#upq-chat .message-buttons-right, #upq-chat .copy-button, #upq-chat .icon-button-wrapper.top-panel { display: none !important; }
+#upq-chat .bot-row { margin-top: 0 !important; padding-top: 0 !important; }
+#upq-chat .user-row .message { padding-bottom: 4px !important; }
+#upq-chat .placeholder-content, #upq-chat .placeholder, #upq-chat .upq-welcome, #upq-chat .prose { padding-left: 0 !important;
+  padding-right: 0 !important; margin-left: 0 !important; }
 #upq-chat .thought-group { border: 0 !important; background: none !important; padding: 0 !important; }
 #upq-chat .thought-group * { border-color: transparent !important; }
 #upq-chat .icon-button-wrapper, #upq-chat .icon-button { border: 0 !important; box-shadow: none !important; background: none !important; }
@@ -293,7 +302,6 @@ button:active { transform: scale(.97); }
   button:active { transform: none; }
 }
 @media (max-width: 640px) {
-  #upq-header .local { display: none; }
   #upq-chat .examples { grid-template-columns: 1fr !important; }
 }
 """
@@ -314,7 +322,6 @@ ENCABEZADO = f"""
     <h1>Universidad Politécnica de Querétaro</h1>
     <p>Servicios Estudiantiles · Asistente</p>
   </div>
-  <span class="local">Modelo local · {bot.algoritmo}</span>
 </header>
 """
 
@@ -343,7 +350,7 @@ INFO_MODELO = "".join(
 # --------------------------------------------------------------------------
 # Interfaz
 # --------------------------------------------------------------------------
-with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True) as demo:
+with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=False) as demo:
     gr.HTML(ENCABEZADO)
     memoria = gr.State(None)   # memoria de la conversación (tema anterior, fragmentos ya mostrados)
     pendiente = gr.State("")   # pregunta enviada que se está respondiendo
@@ -366,13 +373,12 @@ with gr.Blocks(title="Asistente UPQ", analytics_enabled=False, fill_height=True)
         examples=[{"text": t} for t in SUGERENCIAS],
         buttons=[],                      # sin iconos sueltos: la pagina se lee como texto
         layout="panel",
-        scale=1,
         min_height=420,
     )
 
     with gr.Row(equal_height=False):
         entrada = gr.Textbox(
-            placeholder="Por ejemplo: ¿cuánto cuesta la reinscripción?",
+            placeholder="Ej.: ¿cuánto cuesta reinscribirme?",
             show_label=False, container=False, scale=8, max_lines=6, max_length=500,
             submit_btn="Preguntar", autofocus=True,
         )

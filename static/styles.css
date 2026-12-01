@@ -276,7 +276,8 @@ a { color: var(--azul); text-decoration: none;
   max-height: 200px; padding: 10px 0; line-height: 1.5; font-size: 16.5px; caret-color: var(--azul);
 }
 .pregunta__campo textarea::placeholder { color: var(--tenue); }
-.pregunta__campo textarea:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pregunta__campo textarea { overflow-y: hidden; }
+.pregunta__campo textarea:placeholder-shown { white-space: nowrap; text-overflow: ellipsis; }
 .pregunta__ayuda { margin: 10px 0 0; font-size: 13.5px; color: var(--tenue); display: flex; flex-wrap: wrap; gap: 4px 16px; }
 
 /* ==========================================================================
@@ -330,7 +331,6 @@ a { color: var(--azul); text-decoration: none;
 .pie p { margin: 6px 0 0; color: var(--pie-tenue); }
 .pie a { color: #fff; }
 .pie__nota { max-width: 380px; }
-.pie__modelo::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: #6fd6a2; vertical-align: 1px; }
 
 /* ==========================================================================
    Ajustes (diálogo)
@@ -403,7 +403,9 @@ input[type="range"] { width: 100%; accent-color: var(--azul); }
    Responsive
    ========================================================================== */
 @media (max-width: 860px) {
-  .nav a { display: none; }
+  .cabecera__fila { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; row-gap: 8px; }
+  .nav { order: 3; width: 100%; margin-left: 0; gap: 18px; overflow-x: auto; font-size: 14px; scrollbar-width: none; }
+  .nav a, .nav__boton { white-space: nowrap; }
 }
 @media (max-width: 640px) {
   .temas { grid-template-columns: 1fr; gap: 22px; }
@@ -411,10 +413,8 @@ input[type="range"] { width: 100%; accent-color: var(--azul); }
   .intro__texto { font-size: 16.5px; }
   .qa { padding-top: 30px; }
   .qa__texto { font-size: 16.5px; }
-  .marca__texto strong { font-size: 14px; }
+  .marca__texto strong { white-space: normal; font-size: 13.5px; }
   .marca__texto span { display: none; }
-  .cabecera__fila { height: 60px; gap: 12px; }
-  .nav { gap: 14px; }
   .pregunta__campo { flex-direction: column; align-items: stretch; padding: 6px; }
   .pregunta__campo textarea { padding: 8px 10px; }
   .boton { width: 100%; }
